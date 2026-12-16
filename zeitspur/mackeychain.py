@@ -15,6 +15,7 @@ Die Windows-Werte (DPAPI-Entropien) bleiben unberuehrt. Die Mac-Werte hier sind 
 from __future__ import annotations
 
 import logging
+import os
 import secrets
 import threading
 
@@ -105,7 +106,8 @@ class _SystemKeychain:
 # Austauschbar fuer Tests (tests/conftest.py ersetzt ihn am Mac durch einen Speicher im Arbeitsspeicher):
 # Tests duerfen den echten Schluesselbund so wenig anfassen wie den echten Datenordner.
 _store = _SystemKeychain()
-_service = SERVICE
+# Probelaeufe neben einer echten Installation (tools/, Abnahme) koennen einen eigenen Eintrag nehmen
+_service = os.environ.get("ZEITSPUR_KEYCHAIN_SERVICE") or SERVICE
 _lock = threading.Lock()
 _master_cache: bytes | None = None
 

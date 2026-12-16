@@ -173,6 +173,10 @@ class OpenBlock:
 class CaptureLoop(threading.Thread):
     """Erfassungs-Thread. Zustand fuer das Tray ueber `state` bzw. on_state-Callback."""
 
+    # Am Mac zweistufig und energiesparend (siehe _capture_two_stage); unter Windows wie immer einstufig ueber mss
+    TWO_STAGE = sys.platform == "darwin"
+    BATTERY_INTERVAL_FACTOR = 2      # Mac im Akkubetrieb: halber Takt
+
     def __init__(self, cfg: Config, storage: Storage, ocr: OcrSink | None, stop_event: threading.Event,
                  *, on_state: Callable[[CaptureState, str], None] | None = None, start_delay: float = 2.0):
         super().__init__(name="capture", daemon=True)
@@ -241,6 +245,8 @@ class CaptureLoop(threading.Thread):
             except Exception as e:  # nie den Thread sterben lassen
                 self._report_error(f"{type(e).__name__}: {e}")
             interval = max(2, self.cfg.capture_interval_seconds)  # jede Runde lesen: Aenderungen wirken sofort
+            if self.TWO_STAGE and winutil.on_battery():
+                interval *= self.BATTERY_INTERVAL_FACTOR
             elapsed = time.monotonic() - started
             if self.stop_event.wait(max(0.5, interval - elapsed)):
                 break
@@ -344,7 +350,8 @@ class CaptureLoop(threading.Thread):
             log.info("Monitore geaendert (%d statt %d) - Aufnahme liest sie neu ein", len(layout), len(self._layout))
             self._close_blocks()   # die Nummern gehoeren jetzt womoeglich zu anderen Bildschirmen
         self._layout = layout
-        return maccapture.grab_all(monitors, winutil.excluded_window_ids(self.is_excluded))
+        return maccapture.grab_all(monitors, winutil.excluded_window_ids(self.is_excluded),
+                                   max_width=self.cfg.max_image_width)
 
     def _window_for(self, mon: dict, fg: winutil.WindowInfo | None,
                     top: dict[int, winutil.WindowInfo]) -> winutil.WindowInfo | None:
@@ -355,6 +362,9 @@ class CaptureLoop(threading.Thread):
         return top.get(mon["monitor_id"])
 
     def _capture_all(self, fg: winutil.WindowInfo | None, now_ms: int) -> None:
+        if self.TWO_STAGE:
+            self._capture_two_stage(fg, now_ms)
+            return
         # Ausgeschlossene Fenster VOR und NACH dem Bildschirmfoto ermitteln und beide Lagen schwaerzen: Wird so ein
         # Fenster genau waehrend der Aufnahme geoeffnet, verschoben oder vergroessert, ist es trotzdem bedeckt.
         # Mitgezaehlt werden auch verdeckte Fenster - jedes, das irgendwo sichtbar ist, nicht nur das vorderste.
@@ -391,8 +401,83 @@ class CaptureLoop(threading.Thread):
                 self._pending_extend[block.entry_id] = now_ms
         self._set_state(CaptureState.RECORDING, BLACKED_DETAIL if blacked else "")
 
+    # ---- Mac: zweistufig und energiesparend -------------------------------
+    def _grab(self, monitors: list[dict], *, thumbnail: bool) -> list[tuple[int, dict, Image.Image]]:
+        """Bildschirmfotos ueber ScreenCaptureKit - als Vorschaubild in Vergleichsbreite oder in Speichergroesse.
+        Ausgeschlossene Fenster nimmt ScreenCaptureKit gar nicht erst auf."""
+        from . import maccapture
+
+        return maccapture.grab_all(monitors, winutil.excluded_window_ids(self.is_excluded),
+                                   width=self._diff.width if thumbnail else None, max_width=self.cfg.max_image_width)
+
+    def _capture_two_stage(self, fg: winutil.WindowInfo | None, now_ms: int) -> None:
+        """Wie _capture_all, aber in zwei Stufen, weil am Mac Energie vor allem anderen zaehlt:
+
+        1. Je Monitor nur ein Vorschaubild in Vergleichsgroesse (160 px breit; verkleinert hat schon die
+           Grafikeinheit). Geschwaerzt wird es wie jedes Bild VOR dem Vergleich.
+        2. Nur Monitore mit neuem Inhalt, neuem Fenster oder zu altem Block werden in Speichergroesse
+           aufgenommen, geschwaerzt, kodiert und - am Netzteil - an die Texterkennung gegeben.
+
+        Meist aendert sich zwischen zwei Takten nichts: Dann kostet ein Takt ein paar Millisekunden statt eines
+        Vollbilds mit Umrechnung. Im Akkubetrieb mit pausierter Texterkennung wird das Graustufen-PNG gar nicht
+        erst erzeugt; die Texterkennung holt den Eintrag am Netzteil aus der Datenbank nach.
+        Fuer jede Stufe gilt wie immer: ausgeschlossene Fenster vor UND nach dem Bildschirmfoto ermitteln.
+        """
+        monitors = winutil.monitors()
+        layout = tuple((m["left"], m["top"], m["left"] + m["width"], m["top"] + m["height"]) for m in monitors)
+        if self._layout and layout != self._layout:
+            log.info("Monitore geaendert (%d statt %d) - Aufnahme liest sie neu ein", len(layout), len(self._layout))
+            self._close_blocks()   # die Nummern gehoeren jetzt womoeglich zu anderen Bildschirmen
+        self._layout = layout
+        monitors = [{**m, "monitor_id": i} for i, m in enumerate(monitors, start=1)]
+
+        hidden = self._excluded_rects(fg)
+        thumbs = self._grab(monitors, thumbnail=True)
+        hidden += [r for r in self._excluded_rects(fg) if r not in hidden]
+        self.frames_seen += len(thumbs)
+        shown = [{**mon, "monitor_id": monitor_id} for monitor_id, mon, _ in thumbs]
+        need_top = any(not (fg and winutil.point_in_monitor(fg.center, m)) for m in shown)
+        top = winutil.top_window_per_monitor(shown) if need_top else {}
+        due: dict[int, tuple] = {}
+        blacked = 0
+        for monitor_id, mon, thumb in thumbs:
+            win = self._window_for({**mon, "monitor_id": monitor_id}, fg, top)
+            process_name = win.process_name if win else ""
+            title = win.title if win else ""
+            exe_path = win.exe_path if win else None
+            if win is not None and self.is_excluded(win):
+                title = EXCLUDED_TITLE
+            blacked += black_out(thumb, mon, hidden)
+            small = thumb.convert("L") if thumb.width == self._diff.width else self._diff.prepare(thumb)
+            changed, ratio = self._diff.is_changed(monitor_id, small)
+            block = self._blocks.get(monitor_id)
+            window_changed = (block is not None
+                              and (block.process_name, block.window_title) != (process_name, title))
+            too_old = block is not None and now_ms - block.ts_start >= self.cfg.max_block_ms
+            if block is None or changed or window_changed or too_old:
+                due[monitor_id] = (small, process_name, title, exe_path)
+                log.debug("Monitor %d: neuer Eintrag (diff=%.3f, fenster=%s, alt=%s)", monitor_id, ratio,
+                          window_changed, too_old)
+            else:
+                block.ts_end = now_ms
+                self._pending_extend[block.entry_id] = now_ms
+        if due:
+            hidden = self._excluded_rects(fg)
+            frames = self._grab([m for m in monitors if m["monitor_id"] in due], thumbnail=False)
+            hidden += [r for r in self._excluded_rects(fg) if r not in hidden]
+            submit_ocr = not (self.cfg.ocr_pause_on_battery and winutil.on_battery())
+            for monitor_id, mon, img in frames:
+                if monitor_id not in due:
+                    continue
+                small, process_name, title, exe_path = due[monitor_id]
+                # Schwaerzen, BEVOR das Bild gespeichert oder an die Texterkennung gegeben wird
+                blacked += black_out(img, mon, hidden)
+                self._store_frame(monitor_id, img, small, now_ms, process_name, title, exe_path,
+                                  submit_ocr=submit_ocr)
+        self._set_state(CaptureState.RECORDING, BLACKED_DETAIL if blacked else "")
+
     def _store_frame(self, monitor_id: int, img: Image.Image, small: Image.Image, now_ms: int,
-                     process_name: str, title: str, exe_path: str | None) -> None:
+                     process_name: str, title: str, exe_path: str | None, *, submit_ocr: bool = True) -> None:
         old = self._blocks.get(monitor_id)
         if old is not None:
             self._pending_extend[old.entry_id] = max(old.ts_end, self._pending_extend.get(old.entry_id, 0))
@@ -403,7 +488,7 @@ class CaptureLoop(threading.Thread):
         self.entries_created += 1
         self._diff.commit(monitor_id, small)
         self._blocks[monitor_id] = OpenBlock(entry_id, now_ms, now_ms, process_name, title)
-        if self.ocr is not None:
+        if self.ocr is not None and submit_ocr:
             if not self.ocr.submit(entry_id, encode_png_gray(img)):
                 log.debug("OCR-Queue voll, Eintrag %d wird spaeter nachgeholt", entry_id)
 

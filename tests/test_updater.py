@@ -4,6 +4,7 @@ Testschluessel; das Setup wird nie wirklich gestartet."""
 import base64
 import hashlib
 import json
+import sys
 import threading
 import time
 from pathlib import Path
@@ -357,6 +358,7 @@ def test_release_seite_nur_aus_gepruefter_version():
         assert updater.release_page(bad) is None
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="os.startfile nur unter Windows (Mac: test_mac_app.py)")
 def test_release_seite_oeffnet_nur_die_eigene_adresse(monkeypatch):
     import os
 

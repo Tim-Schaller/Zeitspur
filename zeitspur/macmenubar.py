@@ -1,0 +1,359 @@
+"""Symbol in der Mac-Menueleiste (NSStatusItem) - Gegenstueck zu tray.TrayIcon mit derselben Schnittstelle.
+
+pystray und pywebview wollen am Mac beide den Hauptthread. Deshalb baut Zeitspur das Symbol selbst: Es haengt
+sich in die AppKit-Schleife, die pywebview im Hauptthread betreibt; alles, was AppKit anfasst, laeuft dort
+(AppHelper.callAfter). Menue-Aktionen laufen in eigenen Threads, damit die Oberflaeche nie auf die Datenbank wartet.
+
+Energie zuerst: kein animiertes Symbol (unter Windows dreht sich der Ring waehrend der Aufnahme - in der
+Menueleiste wuerde das sechsmal je Sekunde neu zeichnen), kein regelmaessiges Nachfragen. Statuszeilen werden
+erst gelesen, wenn jemand das Menue oeffnet, und dann im Hintergrund nachgetragen.
+"""
+from __future__ import annotations
+
+import io
+import logging
+import subprocess
+import threading
+import uuid
+from typing import TYPE_CHECKING
+
+import objc
+from AppKit import (NSApplication, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSVariableStatusItemLength)
+from Foundation import NSBundle, NSData, NSObject
+from PyObjCTools import AppHelper
+
+from . import autostart, edition
+from .capture import STATE_LABELS, CaptureState
+from .tray import GREY, STATE_COLORS, make_icon_image
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .app import App
+
+log = logging.getLogger(__name__)
+
+ICON_POINTS = 18
+NS_ON, NS_OFF = 1, 0
+POLICY_REGULAR, POLICY_ACCESSORY = 0, 1
+
+
+def _on_main(fn, *args) -> None:
+    if threading.current_thread() is threading.main_thread():
+        fn(*args)
+    else:
+        AppHelper.callAfter(fn, *args)
+
+
+def icon_image(color: tuple[int, int, int]):
+    """Ring und Punkt ohne Badge, in doppelter Pixelgroesse fuer Retina."""
+    buf = io.BytesIO()
+    make_icon_image(color, ICON_POINTS * 2, compact=True).save(buf, "PNG")
+    raw = buf.getvalue()
+    image = NSImage.alloc().initWithData_(NSData.dataWithBytes_length_(raw, len(raw)))
+    image.setSize_((ICON_POINTS, ICON_POINTS))
+    return image
+
+
+def set_dock_visible(visible: bool) -> None:
+    """Mit offenem Zeitstrahl wie ein normales Programm (Dock, Cmd-Tab, Menue), sonst nur in der Menueleiste."""
+    def apply() -> None:
+        app = NSApplication.sharedApplication()
+        app.setActivationPolicy_(POLICY_REGULAR if visible else POLICY_ACCESSORY)
+        if visible:
+            app.activateIgnoringOtherApps_(True)
+
+    _on_main(apply)
+
+
+def is_bundled() -> bool:
+    try:
+        return bool(NSBundle.mainBundle().bundleIdentifier())
+    except Exception:
+        return False
+
+
+class ZeitspurMenuTarget(NSObject):
+    """Ziel der Menue-Aktionen und Delegat des Menues (menuWillOpen_)."""
+
+    def initWithOwner_(self, owner):
+        self = objc.super(ZeitspurMenuTarget, self).init()
+        if self is None:
+            return None
+        self.owner = owner
+        return self
+
+    def menuAction_(self, sender):
+        self.owner._dispatch(int(sender.tag()))
+
+    def menuWillOpen_(self, menu):
+        self.owner._menu_will_open()
+
+    def quitApp_(self, sender):
+        self.owner._dispatch_quit()
+
+
+class MenuBarIcon:
+    def __init__(self, app: "App"):
+        self.app = app
+        self.ready = threading.Event()
+        self._stopped = threading.Event()
+        self._item = None
+        self._menu = None
+        self._target = None
+        self._color = None
+        self._title = "Zeitspur – startet …"
+        self._items: dict[str, object] = {}
+        self._actions: dict[int, callable] = {}
+        self._lines = {"status": "Status: startet …", "stats": "Datenbank noch nicht geöffnet", "langdock": ""}
+        self._refreshing = threading.Lock()
+        self._notify_ready = False
+
+    # ---- Aufbau (Hauptthread) --------------------------------------------
+    def run(self) -> None:
+        """Blockiert bis stop() - wie pystray.Icon.run; das Symbol selbst entsteht im Hauptthread."""
+        AppHelper.callAfter(self._setup)
+        self._stopped.wait()
+
+    def _setup(self) -> None:
+        try:
+            self._target = ZeitspurMenuTarget.alloc().initWithOwner_(self)
+            self._item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
+            self._item.button().setToolTip_(self._title)
+            self._set_icon(GREY)
+            self._menu = self._build_menu()
+            self._menu.setDelegate_(self._target)
+            self._item.setMenu_(self._menu)
+            self._localize_main_menu()
+            NSApplication.sharedApplication().setActivationPolicy_(
+                POLICY_REGULAR if getattr(self.app, "_visible", False) else POLICY_ACCESSORY)
+        except Exception:
+            log.exception("Menüleisten-Symbol ließ sich nicht anlegen")
+        finally:
+            self.ready.set()
+
+    def _add(self, menu, title: str, action=None, *, key: str | None = None, enabled: bool = True):
+        item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, "menuAction:" if action else None, "")
+        if action is not None:
+            tag = len(self._actions) + 1
+            self._actions[tag] = action
+            item.setTag_(tag)
+            item.setTarget_(self._target)
+        item.setEnabled_(enabled and action is not None)
+        menu.addItem_(item)
+        if key:
+            self._items[key] = item
+        return item
+
+    def _build_menu(self):
+        app = self.app
+        menu = NSMenu.alloc().initWithTitle_("Zeitspur")
+        menu.setAutoenablesItems_(False)
+        self._add(menu, "Zeitstrahl öffnen", app.show_window)
+        self._add(menu, "Aufnahme pausieren", app.toggle_paused, key="pause")
+        self._add(menu, "Aktuelle App ausschließen", self._exclude_current)
+        self._add(menu, "Letzte 15 Minuten löschen", self._delete_recent)
+        menu.addItem_(NSMenuItem.separatorItem())
+        self._add(menu, self._lines["status"], key="status", enabled=False)
+        self._add(menu, self._lines["stats"], key="stats", enabled=False)
+        self._add(menu, "Langdock", key="langdock_line", enabled=False)
+        self._add(menu, "Langdock-Zugang", app.toggle_langdock, key="langdock")
+        self._add(menu, "Bildschirmaufnahme erlauben …", self._request_permission, key="permission")
+        menu.addItem_(NSMenuItem.separatorItem())
+        self._add(menu, "Beim Anmelden starten", self._toggle_autostart, key="autostart")
+        self._add(menu, "Protokolle öffnen", app.open_logs)
+        self._add(menu, "Datenbank komprimieren", self._compact)
+        updates = self._add(menu, "Nach Updates suchen", app.check_updates)
+        updates.setHidden_(not edition.UPDATE_CHANNEL)
+        menu.addItem_(NSMenuItem.separatorItem())
+        self._add(menu, "Zeitspur beenden", app.request_quit)
+        self._apply_cheap_state()
+        return menu
+
+    def _localize_main_menu(self) -> None:
+        """Das App-Menue von pywebview auf Deutsch und "Beenden" wirklich beenden lassen (sonst versteckte es nur
+        das Fenster, weil Schliessen bei Zeitspur das Fenster in die Menueleiste legt)."""
+        main = NSApplication.sharedApplication().mainMenu()
+        if main is None:
+            return
+        titles = {"orderFrontStandardAboutPanel:": "Über Zeitspur", "hide:": "Zeitspur ausblenden",
+                  "hideOtherApplications:": "Andere ausblenden", "unhideAllApplications:": "Alle einblenden",
+                  "terminate:": "Zeitspur beenden"}
+        for top in main.itemArray():
+            sub = top.submenu()
+            if sub is None:
+                continue
+            for item in sub.itemArray():
+                action = item.action()
+                name = action.decode() if isinstance(action, bytes) else str(action or "")
+                if name in titles:
+                    item.setTitle_(titles[name])
+                if name == "terminate:":
+                    item.setTarget_(self._target)
+                    item.setAction_("quitApp:")
+
+    # ---- Zustand ---------------------------------------------------------
+    def _set_icon(self, color: tuple[int, int, int]) -> None:
+        if color == self._color or self._item is None:
+            return
+        self._color = color
+        self._item.button().setImage_(icon_image(color))
+
+    def update_state(self, state: CaptureState, detail: str = "") -> None:
+        label = STATE_LABELS.get(state, state.value)
+        if detail and state in (CaptureState.EXCLUDED, CaptureState.RECORDING):
+            label = f"{label}: {detail}"
+        color = STATE_COLORS.get(state, GREY)
+        self._title = f"Zeitspur – {label}"
+
+        def apply() -> None:
+            self._set_icon(color)       # ein ruhiges Standbild - auch waehrend der Aufnahme
+            if self._item is not None:
+                self._item.button().setToolTip_(self._title)
+
+        _on_main(apply)
+
+    def refresh_menu(self) -> None:
+        """Wie TrayIcon.refresh_menu: kehrt sofort zurueck. Gelesen wird erst beim naechsten Oeffnen des Menues."""
+        _on_main(self._apply_cheap_state)
+
+    def _apply_cheap_state(self) -> None:
+        """Haken und Sichtbarkeit - alles ohne Datenbank, deshalb direkt im Hauptthread."""
+        items = self._items
+        if not items:
+            return
+        try:
+            items["pause"].setState_(NS_ON if self.app.is_paused() else NS_OFF)
+            installed = bool(self.app.langdock_installed())
+            items["langdock"].setHidden_(not installed)
+            items["langdock_line"].setHidden_(not installed)
+            if installed:
+                items["langdock"].setState_(NS_ON if self.app.langdock_active() else NS_OFF)
+            items["autostart"].setState_(NS_ON if autostart.is_enabled() else NS_OFF)
+            from . import winutil
+
+            items["permission"].setHidden_(bool(winutil.screen_capture_allowed()))
+            items["status"].setTitle_(self._lines["status"])
+            items["stats"].setTitle_(self._lines["stats"])
+            items["langdock_line"].setTitle_(self._lines["langdock"] or "Langdock")
+        except Exception:
+            log.debug("Menüzustand nicht aktualisierbar", exc_info=True)
+
+    def _menu_will_open(self) -> None:
+        self._apply_cheap_state()
+        threading.Thread(target=self._refresh_lines, name="menubar-status", daemon=True).start()
+
+    def _refresh_lines(self) -> None:
+        """Statuszeilen lesen (Datenbank) - im Hintergrund, nur wenn das Menue gerade aufgeht."""
+        if not self._refreshing.acquire(blocking=False):
+            return
+        try:
+            self._lines["status"] = self._status_line()
+            self._lines["stats"] = self._stats_line()
+            try:
+                self._lines["langdock"] = self.app.langdock_status_line()
+            except Exception:
+                self._lines["langdock"] = "Langdock: unbekannt"
+        finally:
+            self._refreshing.release()
+        _on_main(self._apply_cheap_state)
+
+    def _status_line(self) -> str:
+        try:
+            st = self.app.status_summary()
+        except Exception:
+            return "Status: unbekannt"
+        text = f"Status: {st['label']}"
+        if st.get("detail") and st["state"] in (CaptureState.EXCLUDED.value, CaptureState.RECORDING.value):
+            text += f" ({st['detail']})"
+        return text
+
+    def _stats_line(self) -> str:
+        try:
+            st = self.app.status_summary()
+        except Exception:
+            return "Keine Statistik verfügbar"
+        if not st.get("ready"):
+            return "Datenbank noch nicht geöffnet"
+        return (f"Heute {st['entries_today']} Einträge · DB {st['db_size_mb']:.0f} MB"
+                f" · OCR offen {st['pending_ocr']}")
+
+    # ---- Aktionen --------------------------------------------------------
+    def _dispatch(self, tag: int) -> None:
+        action = self._actions.get(tag)
+        if action is None:
+            return
+
+        def run() -> None:
+            try:
+                action()
+            except Exception:
+                log.exception("Menüaktion fehlgeschlagen")
+            _on_main(self._apply_cheap_state)
+
+        threading.Thread(target=run, name="menubar-action", daemon=True).start()
+
+    def _dispatch_quit(self) -> None:
+        threading.Thread(target=self.app.request_quit, name="menubar-quit", daemon=True).start()
+
+    def _exclude_current(self) -> None:
+        name = self.app.exclude_current_app()
+        self.notify(f"„{name}“ wird ab jetzt nicht mehr aufgenommen." if name else "Kein Vordergrundfenster erkannt.")
+
+    def _delete_recent(self) -> None:
+        deleted = self.app.delete_recent(15)
+        self.notify(f"{deleted} Einträge der letzten 15 Minuten gelöscht.")
+
+    def _compact(self) -> None:
+        self.notify(self.app.compact_database())
+
+    def _toggle_autostart(self) -> None:
+        enabled = autostart.set_enabled(not autostart.is_enabled())
+        self.notify("Zeitspur startet ab jetzt automatisch beim Anmelden."
+                    if enabled else "Automatischer Start beim Anmelden ist ausgeschaltet.")
+
+    def _request_permission(self) -> None:
+        from . import winutil
+
+        winutil.request_screen_capture_access()
+        winutil.open_external(winutil.SCREEN_CAPTURE_SETTINGS_URL)
+        self.notify("Bitte Zeitspur unter „Bildschirm- & Systemaudioaufnahme“ einschalten und Zeitspur danach "
+                    "neu starten.")
+
+    # ---- Mitteilungen ----------------------------------------------------
+    def notify(self, message: str, title: str = "Zeitspur") -> None:
+        try:
+            if is_bundled():
+                self._notify_center(message, title)
+            else:   # aus dem Quelltext gestartet: ohne App-Paket gibt es keine eigenen Mitteilungen
+                subprocess.Popen(["/usr/bin/osascript", "-e",
+                                  'display notification (system attribute "ZS_TEXT") with title "Zeitspur"'],
+                                 env={"ZS_TEXT": message, "PATH": "/usr/bin:/bin"},
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            log.debug("Mitteilung fehlgeschlagen", exc_info=True)
+
+    def _notify_center(self, message: str, title: str) -> None:
+        import UserNotifications as UN
+
+        center = UN.UNUserNotificationCenter.currentNotificationCenter()
+        if not self._notify_ready:
+            center.requestAuthorizationWithOptions_completionHandler_(
+                UN.UNAuthorizationOptionAlert, lambda granted, error: None)
+            self._notify_ready = True
+        content = UN.UNMutableNotificationContent.alloc().init()
+        content.setTitle_(title)
+        content.setBody_(message)
+        request = UN.UNNotificationRequest.requestWithIdentifier_content_trigger_(str(uuid.uuid4()), content, None)
+        center.addNotificationRequest_withCompletionHandler_(request, None)
+
+    # ---- Ende ------------------------------------------------------------
+    def stop(self) -> None:
+        def remove() -> None:
+            if self._item is not None:
+                NSStatusBar.systemStatusBar().removeStatusItem_(self._item)
+                self._item = None
+
+        try:
+            _on_main(remove)
+        except Exception:
+            log.debug("Menüleisten-Symbol nicht entfernbar", exc_info=True)
+        self._stopped.set()

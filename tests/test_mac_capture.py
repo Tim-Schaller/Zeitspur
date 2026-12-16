@@ -55,7 +55,7 @@ def test_monitorwechsel_schliesst_bloecke_und_gibt_ausschluesse_weiter(storage, 
     current = {"mons": notebook}
     calls = []
 
-    def fake_grab(monitors, exclude_ids=frozenset()):
+    def fake_grab(monitors, exclude_ids=frozenset(), **kw):
         calls.append(([m["display_id"] for m in monitors], set(exclude_ids)))
         return [(i, {k: m[k] for k in ("left", "top", "width", "height")},
                  Image.new("RGB", (m["pixel_width"] // 8, m["pixel_height"] // 8))) for i, m in enumerate(monitors, 1)]
@@ -279,3 +279,175 @@ def test_ohne_aktiven_bildschirm_gilt_die_sitzung_als_gesperrt(monkeypatch):
     assert macutil.is_session_locked()
     monkeypatch.setattr(Quartz, "CGSessionCopyCurrentDictionary", lambda: {"kCGSSessionOnConsoleKey": False})
     assert macutil.is_session_locked()          # anderer Benutzer am Bildschirm
+
+
+# --------------------------------------------------------------------------- zweistufige Aufnahme (Energie)
+
+MONS = [{"left": 0, "top": 0, "width": 1512, "height": 982, "display_id": 1, "pixel_width": 3024, "pixel_height": 1964},
+        {"left": 1512, "top": 0, "width": 2560, "height": 1440, "display_id": 7, "pixel_width": 2560,
+         "pixel_height": 1440}]
+
+
+class FakeScreens:
+    """Liefert Vorschaubilder und Vollbilder aus festen Farben; zaehlt, was angefordert wurde."""
+
+    def __init__(self):
+        self.colors = {1: (240, 240, 240), 2: (30, 30, 30)}
+        self.calls: list[tuple[str, list[int]]] = []
+
+    def grab(self, monitors, *, thumbnail):
+        self.calls.append(("thumb" if thumbnail else "full", [m["monitor_id"] for m in monitors]))
+        out = []
+        for m in monitors:
+            size = (160, round(160 * m["height"] / m["width"])) if thumbnail else (1920, round(1920 * m["height"] / m["width"]))
+            img = Image.new("RGB", size, self.colors[m["monitor_id"]])
+            out.append((m["monitor_id"], {k: m[k] for k in ("left", "top", "width", "height")}, img))
+        return out
+
+
+class FakeOcr:
+    def __init__(self):
+        self.jobs = []
+
+    def submit(self, entry_id, png):
+        self.jobs.append(entry_id)
+        return True
+
+
+def _two_stage(storage, monkeypatch, *, battery=False, cfg=None):
+    loop = CaptureLoop(cfg or Config(change_threshold=0.01), storage, FakeOcr(), threading.Event(), start_delay=0)
+    monkeypatch.setattr(loop, "TWO_STAGE", True)
+    for name, value in (("is_session_locked", lambda: False), ("idle_seconds", lambda: 0.0),
+                        ("free_disk_bytes", lambda p: 10 ** 12), ("excluded_window_rects", lambda is_ex: []),
+                        ("monitors", lambda: [dict(m) for m in MONS]), ("on_battery", lambda: battery),
+                        ("top_window_per_monitor", lambda mons: {})):
+        monkeypatch.setattr(winutil, name, value)
+    screens = FakeScreens()
+    monkeypatch.setattr(loop, "_grab", screens.grab)
+    fg = winutil.WindowInfo(5, "Bericht", 50, "Pages", "/Applications/Pages.app", (10, 40, 900, 700))
+    monkeypatch.setattr(loop, "current_foreground", lambda: fg)
+    clock = {"ms": 1_767_261_600_000}
+    monkeypatch.setattr(timeutil, "now_ms", lambda: clock["ms"])
+    return loop, screens, clock
+
+
+def test_unveraenderter_bildschirm_kostet_nur_ein_vorschaubild(storage, monkeypatch):
+    loop, screens, clock = _two_stage(storage, monkeypatch)
+    loop.tick()
+    assert screens.calls == [("thumb", [1, 2]), ("full", [1, 2])]          # erster Takt: alles neu
+    rows = storage.entries_between(0, 10 ** 15)
+    assert len(rows) == 2 and {r["width"] for r in rows} == {1920} and len(loop.ocr.jobs) == 2
+    screens.calls.clear()
+    for _ in range(5):
+        clock["ms"] += 5000
+        loop.tick()
+    assert screens.calls == [("thumb", [1, 2])] * 5                        # nie ein Vollbild
+    assert len(storage.entries_between(0, 10 ** 15)) == 2
+    loop.flush_extends()
+    assert {r["ts_end"] for r in storage.entries_between(0, 10 ** 15)} == {clock["ms"]}
+
+
+def test_nur_der_geaenderte_monitor_wird_voll_aufgenommen(storage, monkeypatch):
+    loop, screens, clock = _two_stage(storage, monkeypatch)
+    loop.tick()
+    screens.calls.clear()
+    clock["ms"] += 5000
+    screens.colors[2] = (200, 60, 60)
+    loop.tick()
+    assert screens.calls == [("thumb", [1, 2]), ("full", [2])]
+    assert len(storage.entries_between(0, 10 ** 15)) == 3
+
+
+def test_im_akkubetrieb_kein_png_fuer_die_texterkennung(storage, monkeypatch):
+    loop, screens, clock = _two_stage(storage, monkeypatch, battery=True)
+    monkeypatch.setattr("zeitspur.capture.encode_png_gray", lambda img: pytest.fail("kein PNG im Akkubetrieb"))
+    loop.tick()
+    rows = storage.entries_between(0, 10 ** 15)
+    assert len(rows) == 2 and loop.ocr.jobs == []
+    assert all(r["ocr_status"] == 0 for r in rows)          # bleibt offen: wird am Netzteil nachgeholt
+
+
+def test_akkubetrieb_halbiert_den_takt(storage, monkeypatch):
+    loop, screens, clock = _two_stage(storage, monkeypatch, battery=True)
+    waits = []
+
+    class Stop:
+        def wait(self, seconds):
+            waits.append(seconds)
+            return len(waits) > 1
+
+        def is_set(self):
+            return len(waits) > 1
+
+    loop.stop_event = Stop()
+    loop.start_delay = 0
+    monkeypatch.setattr(loop, "tick", lambda: None)
+    loop.run()
+    assert waits[1] == pytest.approx(10.0, abs=0.2)
+
+
+def test_vorschaubild_wird_vor_dem_vergleich_geschwaerzt(storage, monkeypatch):
+    """Auch das Vorschaubild ist ein Bild: ein ausgeschlossenes Fenster darf darin nie unverdeckt stehen."""
+    loop, screens, clock = _two_stage(storage, monkeypatch, cfg=Config(change_threshold=0.01,
+                                                                       excluded_process_regex=["KeePass.*"]))
+    keepass = winutil.WindowInfo(9, "Tresor", 60, "KeePassXC", None, (0, 0, 756, 982))   # linke Haelfte, Monitor 1
+    monkeypatch.setattr(winutil, "excluded_window_rects", lambda is_ex: [keepass.rect] if is_ex(keepass) else [])
+    seen = []
+    real_is_changed = loop._diff.is_changed
+
+    def spy(monitor_id, small):
+        seen.append((monitor_id, small.copy()))
+        return real_is_changed(monitor_id, small)
+
+    monkeypatch.setattr(loop._diff, "is_changed", spy)
+    loop.tick()
+    thumb = dict(seen)[1]
+    assert thumb.getpixel((10, 10)) == 0 and thumb.getpixel((150, 10)) > 200   # links schwarz, rechts hell
+    assert loop.state_detail == "ausgeschlossene Fenster geschwärzt"
+
+
+def test_ausgabegroesse_spart_pixel():
+    retina = MONS[0]
+    assert maccapture.output_size(retina, 160, 1920) == (160, 104)            # Vorschaubild
+    assert maccapture.output_size(retina, None, 1920) == (1920, 1247)         # statt 3024 x 1964
+    big = MONS[1]
+    assert maccapture.output_size(big, None, 1920) == (2560, 1440)            # 1 Pixel je Punkt fuer die OCR
+    hidpi = {**big, "pixel_width": 5120, "pixel_height": 2880}
+    assert maccapture.output_size(hidpi, None, 1920) == (2560, 1440)
+    small = {"left": 0, "top": 0, "width": 1280, "height": 800, "pixel_width": 1280}
+    assert maccapture.output_size(small, None, 1920) == (1280, 800)           # nie mehr als die echten Pixel
+
+
+def test_bildschirmliste_wird_nur_bei_bedarf_neu_gelesen(monkeypatch):
+    class Obj:
+        def __init__(self, i):
+            self.i = i
+
+        def displayID(self):
+            return self.i
+
+        def windowID(self):
+            return self.i
+
+    class Content:
+        def __init__(self, windows):
+            self._w = windows
+
+        def displays(self):
+            return [Obj(1)]
+
+        def windows(self):
+            return [Obj(i) for i in self._w]
+
+    reads = []
+    current = {"windows": [100, 200]}
+    monkeypatch.setattr(maccapture, "_shareable_content", lambda: reads.append(1) or Content(current["windows"]))
+    cache = maccapture._ContentCache()
+    cache.get(("a",), set())
+    cache.get(("a",), set())
+    cache.get(("a",), {100})
+    assert len(reads) == 1                                     # nichts Neues: kein erneutes Auslesen
+    current["windows"] = [100, 200, 300]
+    cache.get(("a",), {300})                                   # neues ausgeschlossenes Fenster
+    cache.get(("b",), set())                                   # Monitore geaendert
+    assert len(reads) == 3

@@ -1,9 +1,14 @@
-"""Bildschirmfotos am Mac ueber ScreenCaptureKit (statt mss).
+"""Bildschirmfotos am Mac ueber ScreenCaptureKit (statt mss) - sparsam im Energieverbrauch.
 
 mss nutzt am Mac CGWindowListCreateImage: Apple hat das abgekuendigt, es liefert nur Punkt- statt Pixelaufloesung
-und ohne Bildschirmaufnahme-Freigabe still ein Bild mit nichts als dem Hintergrund. ScreenCaptureKit liefert die
-volle Retina-Aufloesung und kann ausgeschlossene Fenster gar nicht erst aufnehmen: Sie fehlen im Bild, noch bevor
-capture.py die Stelle schwaerzt.
+und ohne Bildschirmaufnahme-Freigabe still ein Bild mit nichts als dem Hintergrund. ScreenCaptureKit liefert jede
+gewuenschte Groesse direkt aus der Grafikeinheit und kann ausgeschlossene Fenster gar nicht erst aufnehmen: Sie
+fehlen im Bild, noch bevor capture.py die Stelle schwaerzt.
+
+Energie: Die Aufnahme fragt meist nur ein Vorschaubild in Vergleichsgroesse an (160 px breit, skaliert die
+Grafikeinheit) - Vollbilder nur, wenn sich etwas geaendert hat (capture.CaptureLoop._capture_two_stage). Die Liste
+der Bildschirme und Fenster (SCShareableContent) wird nur neu gelesen, wenn sich die Monitore aendern oder ein
+neues ausgeschlossenes Fenster auftaucht.
 
 Ohne Freigabe wird nie aufgenommen (ScreenCapturePermissionError) - kein leeres Bild landet in der Datenbank.
 """
@@ -55,6 +60,29 @@ def _shareable_content():
     return content
 
 
+class _ContentCache:
+    """SCDisplay-/SCWindow-Objekte, bis sich Monitore oder die auszuschliessenden Fenster aendern."""
+
+    def __init__(self):
+        self.layout: tuple | None = None
+        self.displays: dict[int, object] = {}
+        self.windows: dict[int, object] = {}
+
+    def get(self, layout: tuple, exclude_ids) -> "_ContentCache":
+        if self.layout != layout or any(i not in self.windows for i in exclude_ids):
+            content = _shareable_content()
+            self.displays = {int(d.displayID()): d for d in content.displays()}
+            self.windows = {int(w.windowID()): w for w in content.windows()}
+            self.layout = layout
+        return self
+
+    def reset(self) -> None:
+        self.layout = None
+
+
+_cache = _ContentCache()
+
+
 # Bitmap-Kennungen (CGImage.h)
 _ALPHA_MASK = 0x1F
 _ALPHA_PREMULTIPLIED_LAST, _ALPHA_PREMULTIPLIED_FIRST = 1, 2
@@ -104,15 +132,29 @@ def _redraw_bgrx(cgimage, width: int, height: int):
     return Quartz.CGBitmapContextCreateImage(ctx)
 
 
-def _screenshot(display, excluded_windows: list, pixel_size: tuple[int, int]):
+def output_size(mon: dict, width: int | None, max_width: int) -> tuple[int, int]:
+    """Bildgroesse in Pixeln. `width` gesetzt: genau so breit (Vorschaubild fuer den Vergleich). Sonst so viel,
+    wie Speichern und Texterkennung brauchen: mindestens ein Pixel je Punkt (so scharf wie ein Bildschirm ohne
+    Retina), hoechstens die echte Pixelzahl, und nicht mehr als max_width, wenn das schon reicht. Ein Retina-Bild in
+    voller Aufloesung waere 2,5-mal so gross und muesste fuer die Datenbank ohnehin verkleinert werden."""
+    pw, ph = mon["width"], mon["height"]
+    native = mon.get("pixel_width") or pw
+    if width is None:
+        width = min(native, max(max_width, pw))
+    width = max(1, int(width))
+    return width, max(1, round(ph * width / max(1, pw)))
+
+
+def _screenshot(display, excluded_windows: list, size: tuple[int, int], *, thumbnail: bool):
     import ScreenCaptureKit as SCK
 
     flt = SCK.SCContentFilter.alloc().initWithDisplay_excludingWindows_(display, excluded_windows)
     cfg = SCK.SCStreamConfiguration.alloc().init()
-    width, height = pixel_size
-    cfg.setWidth_(width)
-    cfg.setHeight_(height)
+    cfg.setWidth_(size[0])
+    cfg.setHeight_(size[1])
     cfg.setShowsCursor_(False)
+    if thumbnail and hasattr(SCK, "SCCaptureResolutionNominal"):
+        cfg.setCaptureResolution_(SCK.SCCaptureResolutionNominal)   # Vorschaubild: nicht erst in Retina rendern
     image, error = _wait(lambda h: SCK.SCScreenshotManager.captureImageWithFilter_configuration_completionHandler_(
         flt, cfg, h))
     if error is not None or image is None:
@@ -120,26 +162,37 @@ def _screenshot(display, excluded_windows: list, pixel_size: tuple[int, int]):
     return image
 
 
-def grab_all(monitors: list[dict], exclude_ids=frozenset()) -> list[tuple[int, dict, Image.Image]]:
-    """Ein Bildschirmfoto je Monitor (Liste aus macutil.monitors(), Reihenfolge = Monitornummer 1, 2 ...).
-
-    `exclude_ids`: Fensternummern, die ScreenCaptureKit gar nicht erst aufnimmt. Ohne Bildschirmaufnahme-Freigabe:
-    ScreenCapturePermissionError, nie ein leeres Bild."""
+def grab_all(monitors: list[dict], exclude_ids=frozenset(), *, width: int | None = None,
+             max_width: int = 1920) -> list[tuple[int, dict, Image.Image]]:
+    """Ein Bildschirmfoto je Monitor (Eintraege aus macutil.monitors(), mit "monitor_id" oder in der Reihenfolge
+    1, 2 ...). `exclude_ids`: Fensternummern, die ScreenCaptureKit gar nicht erst aufnimmt. `width`: Vorschaubild
+    in dieser Breite, sonst siehe output_size. Ohne Freigabe: ScreenCapturePermissionError, nie ein leeres Bild."""
     from . import macutil
 
     if not macutil.screen_capture_allowed():
         raise ScreenCapturePermissionError()
-    content = _shareable_content()
-    displays = {int(d.displayID()): d for d in content.displays()}
-    excluded = [w for w in content.windows() if int(w.windowID()) in exclude_ids] if exclude_ids else []
-    result = []
-    for idx, mon in enumerate(monitors, start=1):
-        display = displays.get(mon["display_id"])
-        if display is None:
-            continue    # gerade abgesteckt - der naechste Durchlauf liest die Monitore neu ein
-        size = (mon.get("pixel_width") or int(display.width()), mon.get("pixel_height") or int(display.height()))
-        image = cgimage_to_pil(_screenshot(display, excluded, size))
-        result.append((idx, {k: mon[k] for k in ("left", "top", "width", "height")}, image))
-    if not result:
-        raise RuntimeError("Kein Bildschirm aufgenommen")
-    return result
+    layout = tuple((m["display_id"], m["left"], m["top"], m["width"], m["height"]) for m in monitors)
+    exclude_ids = set(exclude_ids or ())
+    for attempt in (1, 2):
+        try:
+            content = _cache.get(layout, exclude_ids)
+            excluded = [content.windows[i] for i in exclude_ids if i in content.windows]
+            result = []
+            for pos, mon in enumerate(monitors, start=1):
+                display = content.displays.get(mon["display_id"])
+                if display is None:
+                    continue    # gerade abgesteckt - der naechste Durchlauf liest die Monitore neu ein
+                size = output_size(mon, width, max_width)
+                image = cgimage_to_pil(_screenshot(display, excluded, size, thumbnail=width is not None))
+                result.append((mon.get("monitor_id", pos), {k: mon[k] for k in ("left", "top", "width", "height")},
+                               image))
+            if not result:
+                raise RuntimeError("Kein Bildschirm aufgenommen")
+            return result
+        except ScreenCapturePermissionError:
+            raise
+        except Exception:
+            _cache.reset()          # veraltete Bildschirm-/Fensterobjekte: einmal frisch einlesen
+            if attempt == 2:
+                raise
+    raise AssertionError("unerreichbar")

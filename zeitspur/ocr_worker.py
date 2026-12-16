@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import logging
 import queue
+import sys
 import threading
 import time
 from typing import Callable
@@ -25,6 +26,10 @@ BACKLOG_INTERVAL = 5.0       # Sekunden zwischen zwei Nachhol-Versuchen bei leer
 BACKLOG_MIN_AGE_MS = 20_000  # frische Eintraege stecken evtl. noch in der Queue eines anderen Pfads
 BATTERY_CHECK_INTERVAL = 15.0  # Sekunden zwischen zwei Pruefungen, ob das Netzteil wieder dran ist
 MAX_COOLDOWN = 60.0          # Obergrenze der Drosselpause (z. B. nach einem Timeout)
+# Mac: Energie zuerst - war der Rueckstand in der Datenbank leer, erst nach einer Minute wieder nachsehen (jede
+# Abfrage entschluesselt Datenbankseiten). Neue Aufnahmen kommen ohnehin ueber die Queue.
+MAC = sys.platform == "darwin"
+BACKLOG_IDLE_INTERVAL = 60.0
 
 
 class OcrWorker(threading.Thread):
@@ -43,6 +48,7 @@ class OcrWorker(threading.Thread):
         self._inflight: set[int] = set()
         self._inflight_lock = threading.Lock()
         self._last_backlog = 0.0
+        self._backlog_empty = False
         self.processed = 0
         self.failed = 0
         self.dropped = 0
@@ -85,7 +91,7 @@ class OcrWorker(threading.Thread):
 
     def _process_backlog(self) -> None:
         now = time.monotonic()
-        if now - self._last_backlog < BACKLOG_INTERVAL:
+        if now - self._last_backlog < (BACKLOG_IDLE_INTERVAL if MAC and self._backlog_empty else BACKLOG_INTERVAL):
             return
         self._last_backlog = now
         try:
@@ -93,6 +99,7 @@ class OcrWorker(threading.Thread):
         except Exception:
             log.debug("pending_ocr_ids fehlgeschlagen", exc_info=True)
             return
+        self._backlog_empty = not candidates
         with self._inflight_lock:
             candidates = [c for c in candidates if c not in self._inflight]
         for entry_id in candidates:

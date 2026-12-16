@@ -107,6 +107,7 @@
   // ------------------------------------------------------------------ Zustand / Polling
   function applyState(info) {
     state.info = info;
+    if (info.platform === "mac") useMacTexts();
     if (typeof info.window_visible === "boolean") state.visible = info.window_visible;  // kein Polling bei verstecktem Fenster
     const pill = $("statePill");
     pill.textContent = info.capture_label + (info.capture_detail && info.capture_state === "excluded" ? `: ${info.capture_detail}` : "");
@@ -121,7 +122,7 @@
       if (!info.tesseract_available) showBanner("Texterkennung nicht verfügbar: tesseract.exe wurde nicht gefunden. Screenshots werden gespeichert, aber die Volltextsuche bleibt leer.", true);
       else if (info.capture_state === "no_disk") showBanner("Zu wenig freier Speicherplatz – die Aufnahme ist pausiert.", true);
       else if (info.capture_state === "error") showBanner("Aufnahmefehler: " + (info.capture_detail || "siehe Protokoll"), true);
-      else if (info.capture_state === "paused") showBanner("Die Aufnahme ist pausiert. Über „Fortsetzen“ oder das Tray-Menü geht es weiter.");
+      else if (info.capture_state === "paused") showBanner(`Die Aufnahme ist pausiert. Über „Fortsetzen“ oder ${info.platform === "mac" ? "das Zeitspur-Menü in der Menüleiste" : "das Tray-Menü"} geht es weiter.`);
       else showBanner("");
     }
   }
@@ -1404,6 +1405,16 @@
     const names = open.map((p) => p.name).join(", ");
     showBanner(`${open.length === 1 ? "Ein Plugin braucht" : open.length + " Plugins brauchen"} noch Zugangsdaten oder Einstellungen: ${names}.`,
       false, { label: "Jetzt einrichten", run: () => showPlugins(open[0].id) });
+  }
+  // macOS: dieselben Einstellungen, nur andere Worte (Menueleiste statt Infobereich, Anmeldung statt Windows-Start)
+  function useMacTexts() {
+    if (useMacTexts.done) return;
+    useMacTexts.done = true;
+    const f = FIELDS.find((x) => x.key === "autostart");
+    if (f) {
+      f.label = "Beim Anmelden automatisch starten";
+      f.help = "Legt ein Startobjekt (LaunchAgent) nur für Ihr Benutzerkonto an (keine Administratorrechte). Zeitspur startet dann unauffällig in der Menüleiste; die Aufnahme beginnt kurz verzögert. Gilt sofort, ohne Neustart.";
+    }
   }
   // Was diese Ausgabe kann (edition.py). Fehlt die Angabe (aelteres Programm), gilt alles als vorhanden.
   function hasFeature(name) {

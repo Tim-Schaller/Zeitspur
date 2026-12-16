@@ -50,11 +50,13 @@ def _vertical_gradient(size: int, top: tuple[int, int, int], bottom: tuple[int, 
 
 
 def make_icon_image(color: tuple[int, int, int] = GREY, size: int = 64, *,
-                    phase: float | None = None) -> Image.Image:
+                    phase: float | None = None, compact: bool | None = None) -> Image.Image:
     """Badge mit Zeit-Ring und Aufnahmepunkt.
 
     `phase` (0..1) dreht das helle Ringsegment und laesst den Punkt "atmen" -> animiertes Tray-Symbol;
     None zeichnet die statische Variante (Programmsymbol, Installer).
+    `compact` erzwingt die Variante ohne Badge (Vorgabe: unter 28 px) - etwa fuer die Mac-Menueleiste, die das
+    Symbol in doppelter Pixelgroesse braucht.
     """
     ss = SUPERSAMPLE
     s = size * ss
@@ -64,7 +66,8 @@ def make_icon_image(color: tuple[int, int, int] = GREY, size: int = 64, *,
 
     # Unter ~28 px (Tray) traegt kein Rahmen mehr: dort fuellt die Marke die Flaeche, sonst wird sie
     # zusammen mit dem dunklen Badge zu einem unlesbaren Fleck. Ab 32 px das vollflaechige Programmsymbol.
-    compact = size < 28
+    if compact is None:
+        compact = size < 28
     if compact:
         inset, width, dot = s * 0.055, s * 0.150, 0.175
     else:

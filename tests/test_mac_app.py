@@ -1,0 +1,151 @@
+"""Programm am Mac: Menueleiste, Oeffnen, Schluesselbund-Sperre, Signale, Fensterstart."""
+import sys
+import threading
+import uuid
+
+import pytest
+
+from zeitspur import winutil
+
+pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Mac-Programmteile")
+
+
+def test_release_seite_oeffnet_nur_die_eigene_adresse(monkeypatch):
+    """Gegenstueck zu test_updater.test_release_seite_oeffnet_nur_die_eigene_adresse (dort os.startfile)."""
+    from zeitspur import updater
+    from zeitspur.app import App
+
+    opened = []
+    monkeypatch.setattr(winutil, "open_external", opened.append)
+
+    class Host:
+        open_release_page = App.open_release_page
+
+        def __init__(self, status):
+            self.status = status
+
+        def update_status(self):
+            return self.status
+
+    url = updater.release_page("0.4.0")
+    assert Host({"release_url": url}).open_release_page() and opened == [url]
+    assert not Host({}).open_release_page() and opened == [url]
+
+
+def test_protokolle_oeffnen_im_finder(monkeypatch, data_dir):
+    from zeitspur.app import App
+
+    opened = []
+    monkeypatch.setattr(winutil, "open_external", opened.append)
+    App.open_logs(object())
+    assert opened == [str(data_dir / "logs")]
+
+
+def test_open_external_lehnt_optionen_ab():
+    from zeitspur import macutil
+
+    with pytest.raises(ValueError):
+        macutil.open_external("-a Terminal")
+
+
+def test_gesperrter_schluesselbund_legt_nichts_beiseite(monkeypatch, data_dir):
+    """Ist der Schluesselbund gesperrt oder der Zugriff abgelehnt, sind die Daten in Ordnung: kein Neuanfang."""
+    from zeitspur import app as app_mod
+    from zeitspur import mackeychain
+    from zeitspur.config import Config
+
+    db = data_dir / "zeitspur.db"
+    db.write_bytes(b"verschluesselt")
+    (data_dir / "key.bin").write_bytes(mackeychain.BLOB_MAGIC + b"x" * 40)
+
+    class Locked:
+        def get(self, service, account):
+            raise mackeychain.KeychainUnavailable("Der Zugriff auf den Schlüsselbund wurde abgelehnt")
+
+    monkeypatch.setattr(mackeychain, "_store", Locked())
+    shown = []
+    monkeypatch.setattr(winutil, "message_box", lambda text, **kw: shown.append(text) or 1)
+    monkeypatch.setattr(app_mod.App, "_offer_database_reset", lambda *a, **k: pytest.fail("kein Neuanfang"))
+    app = app_mod.App.__new__(app_mod.App)
+    app.cfg, app.autostart, app.tray = Config(), False, None
+    assert app.open_storage() is False
+    assert db.read_bytes() == b"verschluesselt" and (data_dir / "key.bin").exists()
+    assert shown and "Schlüsselbund" in shown[0] and "unverändert" in shown[0]
+    shown.clear()
+    app.autostart = True                     # unbeaufsichtigt: kein Dialog
+    assert app.open_storage() is False and shown == []
+
+
+def test_zweite_instanz_zeigt_das_fenster_der_ersten(monkeypatch):
+    """--show einer zweiten Instanz kommt ueber das Anzeige-Signal bei der laufenden an."""
+    from zeitspur import app as app_mod
+
+    name = f"Local\\Zeitspur.Test.{uuid.uuid4().hex[:8]}"
+    monkeypatch.setattr(winutil, "EVENT_SHOW", name + ".Show")
+    monkeypatch.setattr(winutil, "EVENT_QUIT", name + ".Quit")
+    monkeypatch.setattr(app_mod, "IPC_WAIT_MS", 10_000)
+    shown, quit_ = threading.Event(), threading.Event()
+    host = app_mod.App.__new__(app_mod.App)
+    host.stop_event = threading.Event()
+    host.show_window = shown.set
+    host.request_quit = lambda: (quit_.set(), host.stop_event.set())
+    t = threading.Thread(target=host._ipc_loop, daemon=True)
+    t.start()
+    for _ in range(100):
+        if winutil.signal_event(winutil.EVENT_SHOW):
+            break
+        threading.Event().wait(0.02)
+    assert shown.wait(2)
+    assert winutil.signal_event(winutil.EVENT_QUIT) and quit_.wait(2)
+    t.join(2)
+    assert not t.is_alive()                  # trotz 10 s Wartezeit sofort beendet
+
+
+def test_menueleisten_symbol_ohne_animation():
+    """Ein Standbild je Zustand in Retina-Groesse - nie ein Takt, der die Menueleiste neu zeichnen liesse."""
+    from zeitspur import macmenubar
+    from zeitspur.tray import STATE_COLORS, make_icon_image
+
+    img = make_icon_image(STATE_COLORS[macmenubar.CaptureState.RECORDING], 36, compact=True)
+    assert img.size == (36, 36) and img.getpixel((0, 0))[3] == 0          # ohne Badge, transparenter Rand
+    ns = macmenubar.icon_image((52, 168, 83))
+    assert tuple(ns.size()) == (18.0, 18.0)
+    source = open(macmenubar.__file__, encoding="utf-8").read()
+    assert "threading.Timer" not in source and "_animate" not in source
+
+
+def test_menueleiste_liest_die_datenbank_erst_beim_oeffnen(monkeypatch):
+    from zeitspur import macmenubar
+
+    calls = []
+
+    class FakeApp:
+        _visible = False
+
+        def status_summary(self):
+            calls.append(threading.current_thread().name)
+            return {"label": "Aufnahme läuft", "state": "recording", "detail": "", "ready": True,
+                    "entries_today": 12, "db_size_mb": 40.0, "pending_ocr": 0}
+
+        def langdock_status_line(self):
+            return "Langdock: aus"
+
+    icon = macmenubar.MenuBarIcon(FakeApp())
+    icon.update_state(macmenubar.CaptureState.RECORDING)     # ohne Symbol: nur Text, keine Datenbank
+    icon.refresh_menu()
+    assert calls == []
+    monkeypatch.setattr(macmenubar, "_on_main", lambda fn, *a: None)
+    icon._refresh_lines()
+    assert calls and icon._lines["stats"] == "Heute 12 Einträge · DB 40 MB · OCR offen 0"
+
+
+def test_fensterstart_mit_kennung_fuer_kartenkacheln():
+    """OpenStreetMap blockt Fenster ohne eigene Kennung (403): am Mac setzt WKWebView den User-Agent."""
+    import inspect
+
+    from zeitspur import __version__, service_main
+
+    source = inspect.getsource(service_main._run)
+    assert '"user_agent": "Zeitspur/" + __version__' in source
+    assert service_main.MAC_MENU_TEXTS["cocoa.menu.copy"] == "Kopieren"
+    assert __version__

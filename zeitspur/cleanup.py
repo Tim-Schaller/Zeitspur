@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ CHECK_INTERVAL_S = 600            # Pruefintervall des Wartungs-Threads
 INITIAL_DELAY_S = 900.0           # erst 15 min nach dem Start - die Anmeldephase bleibt frei
 BUSY_IDLE_S = 90.0                # so kurz untaetig = Nutzer arbeitet gerade, Wartung wartet
 MAX_DEFER_S = 6 * 3600.0          # laenger als das wird nicht verschoben
+BATTERY_MAX_DEFER_S = 24 * 3600.0  # Mac: so lange wartet die Wartung im Akkubetrieb aufs Netzteil
 CLEANUP_PERIOD_MS = 24 * 3_600_000
 FTS_OPTIMIZE_PERIOD_MS = 7 * 24 * 3_600_000
 BATCH_SIZE = 200
@@ -208,6 +210,7 @@ class MaintenanceJob(threading.Thread):
         self.busy_idle_s = busy_idle_s
         self.max_defer_s = max_defer_s
         self._deferred_since: float | None = None
+        self._battery_since: float | None = None
         self.on_report = on_report
         self.last_report: CleanupReport | None = None
         self.runs = 0
@@ -241,6 +244,8 @@ class MaintenanceJob(threading.Thread):
         spuerbar. Nach spaetestens `max_defer_s` laeuft die Wartung trotzdem, damit sie nicht
         bei durchgehender Nutzung ganz ausfaellt.
         """
+        if sys.platform == "darwin" and self._postpone_on_battery():
+            return True
         try:
             idle = winutil.idle_seconds()
         except Exception:
@@ -258,6 +263,19 @@ class MaintenanceJob(threading.Thread):
                      self.max_defer_s / 60)
             return False
         return True
+
+    def _postpone_on_battery(self) -> bool:
+        """Mac: Sicherung und Aufraeumen schreiben die Datenbank neu - im Akkubetrieb warten sie aufs Netzteil
+        (Energie zuerst), hoechstens BATTERY_MAX_DEFER_S lang."""
+        if not winutil.on_battery():
+            self._battery_since = None
+            return False
+        now = time.monotonic()
+        if self._battery_since is None:
+            self._battery_since = now
+        if now - self._battery_since < BATTERY_MAX_DEFER_S:
+            return True
+        return False
 
     def _check(self) -> None:
         if self._postpone_while_busy():

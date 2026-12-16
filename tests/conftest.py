@@ -45,12 +45,20 @@ def _isolated_keychain(monkeypatch):
     was ohne Freigabe passiert, pruefen eigene Tests."""
     if sys.platform != "darwin":
         return None
-    from zeitspur import mackeychain, winutil
+    from zeitspur import maccapture, mackeychain, winutil
+    from zeitspur.capture import CaptureLoop
 
     store = MemoryKeychain()
     monkeypatch.setattr(mackeychain, "_store", store)
     monkeypatch.setattr(mackeychain, "_master_cache", None)
     monkeypatch.setattr(winutil, "screen_capture_allowed", lambda: True)
+    monkeypatch.setattr(winutil, "on_battery", lambda: False)    # Akkubetrieb pruefen eigene Tests
+    monkeypatch.setattr(winutil, "open_external", lambda target: pytest.fail(f"Test wollte {target} öffnen"))
+    # Die plattformneutralen Aufnahmetests liefern ihre Bilder ueber _screenshots (einstufig); die zweistufige
+    # Mac-Aufnahme pruefen eigene Tests. Den echten Bildschirm nimmt kein Test auf.
+    monkeypatch.setattr(CaptureLoop, "TWO_STAGE", False)
+    monkeypatch.setattr(maccapture, "_screenshot", lambda *a, **k: pytest.fail("Test wollte den Bildschirm aufnehmen"))
+    monkeypatch.setattr(maccapture, "_shareable_content", lambda: pytest.fail("Test wollte Bildschirme auslesen"))
     return store
 
 

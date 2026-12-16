@@ -13,6 +13,7 @@ import io
 import logging
 import os
 import secrets
+import sys
 import threading
 from collections import OrderedDict
 from dataclasses import fields
@@ -353,6 +354,8 @@ class Bridge:
             "map_home": _map_home(app.cfg),
             "update": app.update_status(),   # None ohne Update-Kanal (eigener Build, Quelltext)
         }
+        if sys.platform == "darwin":
+            info["platform"] = "mac"     # nur Texte der Oberflaeche (Menueleiste statt Infobereich ...)
         if info["ready"]:
             info["stats"] = app.status_summary()
         return info
@@ -657,9 +660,14 @@ class Bridge:
 
     def open_data_dir(self) -> bool:
         try:
-            os.startfile(str(self._app.data_dir))  # type: ignore[attr-defined]
+            if sys.platform == "darwin":
+                from .. import winutil
+
+                winutil.open_external(str(self._app.data_dir))
+            else:
+                os.startfile(str(self._app.data_dir))  # type: ignore[attr-defined]
             return True
-        except OSError:
+        except (OSError, ValueError, RuntimeError):
             return False
 
     def compact_database(self) -> dict[str, str]:

@@ -27,7 +27,7 @@ __all__ = [
     "excluded_window_rects", "excluded_window_ids", "window_list", "monitor_layout", "monitors",
     "lower_process_priority", "set_thread_low_priority", "set_thread_background_mode", "SingleInstance",
     "create_event", "signal_event", "wait_for_events", "close_handle", "message_box", "ensure_window_on_screen",
-    "screen_capture_allowed", "request_screen_capture_access", "SCREEN_CAPTURE_SETTINGS_URL",
+    "screen_capture_allowed", "request_screen_capture_access", "SCREEN_CAPTURE_SETTINGS_URL", "open_external",
 ]
 
 # Fenster dieser Prozesse sind Teil des Systems (Menueleiste, Dock, Mitteilungen) und nie "das Fenster" einer App
@@ -534,6 +534,22 @@ def close_handle(handle) -> None:
         handle.close()
     except Exception:
         pass
+
+
+# --------------------------------------------------------------------------- Oeffnen
+
+def open_external(target: str) -> None:
+    """Ordner im Finder, Datei oder https-Adresse im Standardprogramm oeffnen (Gegenstueck zu os.startfile)."""
+    import subprocess
+
+    target = str(target)
+    if target.startswith("-"):
+        raise ValueError("Ungültiges Ziel")
+    try:
+        subprocess.run(["/usr/bin/open", target], check=True, timeout=30,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except subprocess.SubprocessError as e:
+        raise OSError(f"Öffnen fehlgeschlagen: {e}") from e
 
 
 # --------------------------------------------------------------------------- Meldungen

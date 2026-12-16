@@ -35,6 +35,9 @@ RESTART_REQUIRED_FIELDS = {"db_path", "ocr_language", "ocr_psm", "ocr_min_confid
                            "ocr_pause_on_battery", "log_level"}
 MB_YESNO, MB_ICONERROR, MB_ICONWARNING, IDYES = 0x4, 0x10, 0x30, 6
 REVEAL_TIMEOUT_S = 45.0   # spaetestens dann erscheint das Fenster, auch wenn seine Seite nicht laedt
+# Mac: Energie zuerst - der IPC-Thread wacht nur alle 10 s auf statt zweimal je Sekunde; beim Beenden weckt ihn
+# shutdown() ueber das Beenden-Signal
+IPC_WAIT_MS = 10_000 if sys.platform == "darwin" else 500
 
 
 def _seconds_since_process_start() -> float | None:
@@ -143,6 +146,10 @@ class App:
         """
         if self.window is None:
             return
+        if sys.platform == "darwin":
+            from .macmenubar import set_dock_visible
+
+            set_dock_visible(True)
         for name in ("show", "restore"):
             try:
                 getattr(self.window, name)()
@@ -166,6 +173,10 @@ class App:
             self._run_js("window.zeitspur && window.zeitspur.onHidden()")
         except Exception:
             log.debug("Fenster konnte nicht versteckt werden", exc_info=True)
+        if sys.platform == "darwin":
+            from .macmenubar import set_dock_visible
+
+            set_dock_visible(False)
 
     def _run_js(self, script: str) -> None:
         """Fuehrt JavaScript im Fenster aus - grundsaetzlich aus einem Nebenthread.
@@ -192,7 +203,12 @@ class App:
     def bootstrap(self) -> None:
         """Wird von webview.start(func=...) in einem eigenen Thread ausgefuehrt."""
         try:
-            self.tray = TrayIcon(self)
+            if sys.platform == "darwin":   # pystray und pywebview vertragen sich am Mac nicht (Hauptthread)
+                from .macmenubar import MenuBarIcon
+
+                self.tray = MenuBarIcon(self)
+            else:
+                self.tray = TrayIcon(self)
             self._start_thread(self.tray.run, "tray")
             langdock_relay.MANAGER.on_change = self._langdock_changed
             self._start_thread(self._ipc_loop, "ipc")
@@ -221,6 +237,8 @@ class App:
             storage = Storage(self.cfg.resolved_db_path, key)
         except (KeyProtectionError, WrongKeyError) as e:
             log.error("Datenbank nicht lesbar: %s", e)
+            if sys.platform == "darwin" and self._keychain_blocked(e):
+                return False
             # Unbeaufsichtigt (Autostart) darf hier KEIN modaler Dialog stehenbleiben - sonst wartet er
             # ungesehen und es wird stundenlang nichts aufgezeichnet. Dann lieber selbst heilen:
             # die unlesbare Datei wird nur umbenannt, nie geloescht.
@@ -234,6 +252,19 @@ class App:
         log.info("Datenbank geoeffnet: %s (%d Eintraege)", storage.db_path, storage.stats()["entries"])
         return True
 
+    def _keychain_blocked(self, error: Exception) -> bool:
+        """Mac: Der Schluesselbund ist gesperrt oder der Zugriff wurde abgelehnt. Die Daten sind in Ordnung - nichts
+        beiseite legen, sondern klar melden und beenden (beim Autostart ohne Dialog, siehe Protokoll)."""
+        from .mackeychain import KeychainUnavailable
+
+        if not isinstance(error, KeychainUnavailable):
+            return False
+        if not self.autostart:
+            winutil.message_box("Zeitspur kann seinen Schlüssel nicht aus dem Schlüsselbund lesen:\n\n"
+                                f"{error}\n\nDie Daten sind unverändert. Bitte den Zugriff erlauben (bei der "
+                                "Rückfrage „Immer erlauben“) und Zeitspur neu starten.", flags=MB_ICONWARNING)
+        return True
+
     def _offer_database_reset(self, reason: str, *, ask: bool = True, keep_key: bool = True) -> bool:
         """Legt die unlesbare Datenbank beiseite und beginnt neu.
 
@@ -241,10 +272,13 @@ class App:
         Schluessel-/Datei-Konflikt ist der Schluessel selbst noch in Ordnung und wird fuer spaetere
         Rettungsversuche an Sicherungen gebraucht - nur wenn der Schluessel unbrauchbar ist, fliegt er mit.
         """
+        cause = ("Das passiert z. B. nach einem Zurücksetzen des Windows-Passworts durch einen Administrator "
+                 "(DPAPI-Schlüssel verloren) oder wenn Datei und Schlüssel nicht zusammenpassen.\n\n")
+        if sys.platform == "darwin":
+            cause = ("Das passiert z. B., wenn der Eintrag „Zeitspur“ im Schlüsselbund gelöscht wurde oder Datei und "
+                     "Schlüssel nicht zusammenpassen.\n\n")
         text = ("Die verschlüsselte Datenbank kann mit dem gespeicherten Schlüssel nicht geöffnet werden.\n\n"
-                f"Grund: {reason}\n\n"
-                "Das passiert z. B. nach einem Zurücksetzen des Windows-Passworts durch einen Administrator "
-                "(DPAPI-Schlüssel verloren) oder wenn Datei und Schlüssel nicht zusammenpassen.\n\n"
+                f"Grund: {reason}\n\n" + cause +
                 "Soll eine neue, leere Datenbank angelegt werden? Die alte Datei wird umbenannt "
                 f"({self.cfg.resolved_db_path.name}.unreadable-<Zeit>), nicht gelöscht.")
         if ask and winutil.message_box(text, flags=MB_YESNO | MB_ICONERROR) != IDYES:
@@ -364,8 +398,11 @@ class App:
         if not url:
             return False
         try:
-            os.startfile(url)  # type: ignore[attr-defined]
-        except OSError:
+            if sys.platform == "darwin":
+                winutil.open_external(url)
+            else:
+                os.startfile(url)  # type: ignore[attr-defined]
+        except (OSError, ValueError, RuntimeError):
             log.warning("Browser fuer die Release-Seite liess sich nicht oeffnen")
             return False
         return True
@@ -397,7 +434,7 @@ class App:
         handles = [winutil.create_event(winutil.EVENT_SHOW), winutil.create_event(winutil.EVENT_QUIT)]
         try:
             while not self.stop_event.is_set():
-                idx = winutil.wait_for_events(handles, 500)
+                idx = winutil.wait_for_events(handles, IPC_WAIT_MS)
                 if idx == 0:
                     log.info("Anzeige-Signal einer zweiten Instanz empfangen")
                     self.show_window()
@@ -447,6 +484,8 @@ class App:
             self.updater.join(timeout=3.0)   # wartet allenfalls auf einen laufenden Download-Block
         if self.tray is not None:
             self.tray.stop()
+        if sys.platform == "darwin":
+            winutil.signal_event(winutil.EVENT_QUIT)   # weckt den IPC-Thread aus seinem langen Warten
         for t in self._threads:
             t.join(timeout=3.0)
         self.bridge._close()
@@ -737,8 +776,11 @@ class App:
 
     def open_logs(self) -> None:
         try:
-            os.startfile(str(logs_dir()))  # type: ignore[attr-defined]
-        except OSError:
+            if sys.platform == "darwin":
+                winutil.open_external(str(logs_dir()))
+            else:
+                os.startfile(str(logs_dir()))  # type: ignore[attr-defined]
+        except Exception:
             log.debug("Log-Ordner konnte nicht geoeffnet werden", exc_info=True)
 
     def apply_config(self, new_cfg: Config) -> bool:

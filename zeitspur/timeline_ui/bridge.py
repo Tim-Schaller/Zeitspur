@@ -608,7 +608,7 @@ class Bridge:
         wanted = self._take_autostart(values)
         # In der Ersteinrichtung gewaehlte Plugins: nur bekannte und auf diesem PC verfuegbare
         chosen = values.pop("installed_plugins", None) or []
-        known = {p.id: p for p in plugins.PLUGINS}
+        known = {p.id: p for p in plugins.offered()}
         installed = [pid for pid in dict.fromkeys(str(x) for x in chosen)
                      if pid in known and known[pid].unavailable_reason() is None]
         try:

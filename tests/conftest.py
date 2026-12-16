@@ -45,7 +45,7 @@ def _isolated_keychain(monkeypatch, tmp_path):
     was ohne Freigabe passiert, pruefen eigene Tests."""
     if sys.platform != "darwin":
         return None
-    from zeitspur import maccapture, mackeychain, winutil
+    from zeitspur import maccapture, mackeychain, plugins, winutil
     from zeitspur.capture import CaptureLoop
 
     # Eigenes Home je Test: Pfade unter ~/Library (Claude-Desktop-Konfiguration, LaunchAgents, Protokolle)
@@ -62,6 +62,9 @@ def _isolated_keychain(monkeypatch, tmp_path):
     # Die plattformneutralen Aufnahmetests liefern ihre Bilder ueber _screenshots (einstufig); die zweistufige
     # Mac-Aufnahme pruefen eigene Tests. Den echten Bildschirm nimmt kein Test auf.
     monkeypatch.setattr(CaptureLoop, "TWO_STAGE", False)
+    # Ebenso die Plugin-Logik: plattformneutrale Tests (auch der Windows-Plugins mit Attrappen) laufen mit allen
+    # Plugins; das Ausblenden der Windows-Plugins am Mac pruefen eigene Tests (test_mac_plugins.py)
+    monkeypatch.setattr(plugins, "WINDOWS_ONLY", frozenset())
     monkeypatch.setattr(maccapture, "_screenshot", lambda *a, **k: pytest.fail("Test wollte den Bildschirm aufnehmen"))
     monkeypatch.setattr(maccapture, "_shareable_content", lambda: pytest.fail("Test wollte Bildschirme auslesen"))
     return store

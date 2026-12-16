@@ -530,10 +530,12 @@ class App:
 
     # ---- Ereignis-Plugins --------------------------------------------------
     def plugin_list(self) -> list[dict]:
-        return [p.describe(self.cfg) for p in plugins.PLUGINS]
+        return [p.describe(self.cfg) for p in plugins.offered()]
 
     def add_plugin(self, plugin_id: str) -> dict:
         plugin = plugins.get(plugin_id)
+        if plugin not in plugins.offered():
+            raise ValueError(f"„{plugin.name}“ gibt es auf diesem Rechner nicht.")
         if plugin.id not in self.cfg.installed_plugins:
             self.cfg.installed_plugins = [*self.cfg.installed_plugins, plugin.id]
             save_config(self.cfg)

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import sys
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -1141,6 +1142,18 @@ def _registry(locations: bool) -> tuple[EventPlugin, ...]:
 PLUGINS: tuple[EventPlugin, ...] = _registry(edition.LOCATIONS)
 _unknown_logged: set[str] = set()
 
+# Plugins, die Windows-Schnittstellen brauchen (Outlook-COM, Ereignisprotokoll, Registry, Datenbanken von Windows).
+# Am Mac blendet Zeitspur sie aus: nicht im Plugin-Browser, nicht in der Ersteinrichtung, nie im Abgleich.
+WINDOWS_ONLY: frozenset[str] = frozenset({"outlook", "outlook_mail", "teams_local", "calls_local", "notifications",
+                                          "browser_history", "pc_times", "wifi", "windows_location"})
+
+
+def offered() -> tuple[EventPlugin, ...]:
+    """Die Plugins, die auf diesem Rechner angeboten werden (unter Windows alle)."""
+    if sys.platform == "darwin":
+        return tuple(p for p in PLUGINS if p.id not in WINDOWS_ONLY)
+    return PLUGINS
+
 
 class UnknownPlugin(KeyError):
     pass
@@ -1162,7 +1175,7 @@ def installed(cfg: "Config") -> list[EventPlugin]:
     if unknown:
         _unknown_logged.update(unknown)
         log.warning("Plugins in dieser Ausgabe nicht enthalten, ignoriert: %s", ", ".join(sorted(unknown)))
-    return [p for p in PLUGINS if p.id in wanted]
+    return [p for p in offered() if p.id in wanted]
 
 
 def display(source: str) -> dict[str, str]:

@@ -435,10 +435,24 @@ def set_thread_background_mode() -> None:
 
 # --------------------------------------------------------------------------- Einzelinstanz / IPC
 
+_CS_DARWIN_USER_TEMP_DIR = 65537
+
+
+def _user_temp_dir() -> str:
+    """Der benutzereigene temporaere Ordner (/var/folders/.../T, nur fuer dieses Konto zugaenglich) - unabhaengig
+    von $TMPDIR. Sonst saehen sich zwei Instanzen mit verschiedenem $TMPDIR (Terminal, launchd) nicht."""
+    try:
+        path = os.confstr(_CS_DARWIN_USER_TEMP_DIR)
+        if path:
+            return path
+    except (OSError, ValueError):
+        pass
+    return tempfile.gettempdir()
+
+
 def _runtime_path(name: str, suffix: str) -> str:
-    """Pfad im benutzereigenen temporaeren Ordner ($TMPDIR, nur fuer dieses Konto zugaenglich)."""
     base = name.rsplit("\\", 1)[-1]
-    return os.path.join(tempfile.gettempdir(), f"{base}{suffix}")
+    return os.path.join(_user_temp_dir(), f"{base}{suffix}")
 
 
 class SingleInstance:

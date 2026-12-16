@@ -26,3 +26,4 @@ key.bin
 config.yaml
 # Registry-Sicherungen und -Exporte enthalten Einstellungen dieses PCs
 *.reg
+assets/*.icns

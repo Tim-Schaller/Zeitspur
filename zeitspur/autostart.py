@@ -5,6 +5,7 @@ und der Nutzer kann ihn im Task-Manager unter "Autostart" jederzeit abschalten. 
 Konfiguration wuerde nur auseinanderlaufen.
 
 Der Wert startet den Dienst mit --autostart (Fenster bleibt versteckt, Aufnahme startet verzoegert).
+Am Mac uebernimmt ein LaunchAgent diese Rolle (macautostart.py); die Funktionen hier verzweigen dorthin.
 """
 from __future__ import annotations
 
@@ -19,11 +20,15 @@ VALUE_NAME = "Zeitspur"
 
 
 def available() -> bool:
-    return sys.platform == "win32"
+    return sys.platform in ("win32", "darwin")
 
 
 def target_command() -> str:
     """Kommandozeile, die beim Anmelden ausgefuehrt werden soll."""
+    if sys.platform == "darwin":
+        from . import macautostart
+
+        return macautostart.command_line()
     if getattr(sys, "frozen", False):
         return f'"{Path(sys.executable).resolve()}" --autostart'
     # Entwicklung: pythonw (kein Konsolenfenster) mit dem Projektverzeichnis im Suchpfad.
@@ -45,6 +50,10 @@ def current_command() -> str | None:
     """Aktuell hinterlegte Autostart-Kommandozeile (None = kein Autostart)."""
     if not available():
         return None
+    if sys.platform == "darwin":
+        from . import macautostart
+
+        return macautostart.current_command()
     import winreg
 
     try:
@@ -63,6 +72,10 @@ def is_enabled() -> bool:
 def enable() -> bool:
     if not available():
         return False
+    if sys.platform == "darwin":
+        from . import macautostart
+
+        return macautostart.enable()
     import winreg
 
     command = target_command()
@@ -79,6 +92,10 @@ def enable() -> bool:
 def disable() -> bool:
     if not available():
         return False
+    if sys.platform == "darwin":
+        from . import macautostart
+
+        return macautostart.disable()
     import winreg
 
     try:

@@ -468,3 +468,18 @@ def test_meldung_wiederholen_abbrechen(monkeypatch):
     assert macutil._osascript_dialog("Bitte Claude beenden", "Zeitspur", 0x35) == macutil.IDCANCEL   # Esc
     assert 'buttons {"Abbrechen", "Wiederholen"} default button "Wiederholen"' in scripts[0]
     assert macutil._osascript_dialog("Fertig", "Zeitspur", 0x40) == macutil.IDOK
+
+
+def test_einzelinstanz_unabhaengig_von_tmpdir(monkeypatch, tmp_path):
+    """Ein Start aus einem Terminal mit eigenem $TMPDIR muss die laufende Instanz trotzdem sehen."""
+    name = f"Local\\Zeitspur.Test.{uuid.uuid4().hex[:8]}"
+    first = macutil.SingleInstance(name)
+    assert first.acquire()
+    try:
+        monkeypatch.setenv("TMPDIR", str(tmp_path))
+        import tempfile
+
+        monkeypatch.setattr(tempfile, "tempdir", None)
+        assert not macutil.SingleInstance(name).acquire()
+    finally:
+        first.release()

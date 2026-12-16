@@ -402,7 +402,7 @@ class App:
                 winutil.open_external(url)
             else:
                 os.startfile(url)  # type: ignore[attr-defined]
-        except (OSError, ValueError, RuntimeError):
+        except OSError:
             log.warning("Browser fuer die Release-Seite liess sich nicht oeffnen")
             return False
         return True
@@ -782,7 +782,7 @@ class App:
                 winutil.open_external(str(logs_dir()))
             else:
                 os.startfile(str(logs_dir()))  # type: ignore[attr-defined]
-        except Exception:
+        except OSError:
             log.debug("Log-Ordner konnte nicht geoeffnet werden", exc_info=True)
 
     def apply_config(self, new_cfg: Config) -> bool:

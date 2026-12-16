@@ -667,7 +667,7 @@ class Bridge:
             else:
                 os.startfile(str(self._app.data_dir))  # type: ignore[attr-defined]
             return True
-        except (OSError, ValueError, RuntimeError):
+        except OSError:
             return False
 
     def compact_database(self) -> dict[str, str]:

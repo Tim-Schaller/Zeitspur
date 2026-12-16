@@ -13,6 +13,7 @@ import enum
 import io
 import logging
 import math
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -267,6 +268,12 @@ class CaptureLoop(threading.Thread):
         if self.paused:
             self._suspend(CaptureState.PAUSED)
             return
+        if sys.platform == "darwin" and not winutil.screen_capture_allowed():
+            # Ohne Freigabe liefert macOS nur den Hintergrund - lieber klar melden als leere Bilder speichern
+            from .maccapture import PERMISSION_MESSAGE
+
+            self._suspend(CaptureState.ERROR, PERMISSION_MESSAGE)
+            return
         if winutil.is_session_locked():
             self._suspend(CaptureState.LOCKED)
             return
@@ -300,6 +307,8 @@ class CaptureLoop(threading.Thread):
         return rects
 
     def _screenshots(self) -> list[tuple[int, dict, Image.Image]]:
+        if sys.platform == "darwin":
+            return self._screenshots_mac()
         import mss
         import mss.exception
 
@@ -323,6 +332,19 @@ class CaptureLoop(threading.Thread):
         except mss.exception.ScreenShotError as e:
             self._close_screens()
             raise RuntimeError(f"Screenshot fehlgeschlagen: {e}") from e
+
+    def _screenshots_mac(self) -> list[tuple[int, dict, Image.Image]]:
+        """Am Mac: ScreenCaptureKit statt mss. Ausgeschlossene Fenster nimmt es gar nicht erst auf; geschwaerzt wird
+        trotzdem wie unter Windows (auch Fenster, die erst waehrend der Aufnahme aufgehen)."""
+        from . import maccapture
+
+        monitors = winutil.monitors()
+        layout = tuple((m["left"], m["top"], m["left"] + m["width"], m["top"] + m["height"]) for m in monitors)
+        if self._layout and layout != self._layout:
+            log.info("Monitore geaendert (%d statt %d) - Aufnahme liest sie neu ein", len(layout), len(self._layout))
+            self._close_blocks()   # die Nummern gehoeren jetzt womoeglich zu anderen Bildschirmen
+        self._layout = layout
+        return maccapture.grab_all(monitors, winutil.excluded_window_ids(self.is_excluded))
 
     def _window_for(self, mon: dict, fg: winutil.WindowInfo | None,
                     top: dict[int, winutil.WindowInfo]) -> winutil.WindowInfo | None:

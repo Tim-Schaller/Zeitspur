@@ -1,3 +1,4 @@
+import sys
 import threading
 
 import pytest
@@ -496,6 +497,7 @@ def test_encode_webp_bleibt_schlank_und_lesbar():
     assert len(daten) < 1920 * 1120 * 3 // 20           # deutlich kleiner als roh
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="mss nur unter Windows (am Mac: ScreenCaptureKit)")
 def test_screenshots_lesen_die_monitore_nach_dem_andocken_neu_ein(storage, monkeypatch):
     """mss merkt sich die Monitore beim Anlegen. Nach dem Andocken blieb es deshalb bis zum naechsten Programmstart
     bei einem Monitor - aufgenommen wurde nur das Rechteck des Notebook-Bildschirms."""

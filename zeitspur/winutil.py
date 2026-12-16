@@ -1,4 +1,6 @@
-"""Windows-spezifische Hilfen: DPI, Sperrbildschirm, Leerlauf, Vordergrundfenster, Einzelinstanz, Prioritaeten."""
+"""Windows-spezifische Hilfen: DPI, Sperrbildschirm, Leerlauf, Vordergrundfenster, Einzelinstanz, Prioritaeten.
+
+Am Mac ersetzt macutil.py dieselben Funktionen (Plattform-Weiche am Ende dieser Datei)."""
 from __future__ import annotations
 
 import ctypes
@@ -818,3 +820,10 @@ def ensure_window_on_screen(title: str) -> bool:
     except Exception:
         log.debug("Fensterposition konnte nicht geprueft werden", exc_info=True)
         return False
+
+
+# --------------------------------------------------------------------------- Plattform-Weiche: macOS
+# Am Mac uebernimmt macutil dieselben Namen mit denselben Rueckgabeformen. Aufrufer importieren weiter winutil,
+# Tests ersetzen weiter winutil.<name>. Unter Windows bleibt alles oben Stehende unveraendert in Kraft.
+if sys.platform == "darwin":
+    from .macutil import *  # noqa: E402,F401,F403

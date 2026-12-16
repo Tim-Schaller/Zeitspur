@@ -40,14 +40,17 @@ class MemoryKeychain:
 
 @pytest.fixture(autouse=True)
 def _isolated_keychain(monkeypatch):
-    """Am Mac: Tests fassen den echten Schluesselbund so wenig an wie den echten Datenordner."""
+    """Am Mac: Tests fassen den echten Schluesselbund so wenig an wie den echten Datenordner. Die Aufnahmetests
+    laufen wie unter Windows, als waere die Bildschirmaufnahme freigegeben (sie liefern ihre Bilder selbst);
+    was ohne Freigabe passiert, pruefen eigene Tests."""
     if sys.platform != "darwin":
         return None
-    from zeitspur import mackeychain
+    from zeitspur import mackeychain, winutil
 
     store = MemoryKeychain()
     monkeypatch.setattr(mackeychain, "_store", store)
     monkeypatch.setattr(mackeychain, "_master_cache", None)
+    monkeypatch.setattr(winutil, "screen_capture_allowed", lambda: True)
     return store
 
 

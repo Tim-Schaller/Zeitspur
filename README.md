@@ -45,7 +45,8 @@ Ausnahmen sind die Online-[Plugins](#plugins), die Sie ausdrücklich hinzufügen
 12. [Deinstallation](#deinstallation)
 13. [Fehlerbehebung](#fehlerbehebung)
 14. [Entwicklung und Build](#entwicklung-und-build)
-15. [Lizenz](#lizenz)
+15. [macOS](#macos)
+16. [Lizenz](#lizenz)
 
 ## Screenshots
 
@@ -1059,6 +1060,71 @@ Abweichungen zur ursprünglichen Spezifikation (mit Begründung): `sqlcipher3-wh
 Temp-Dateien schreibt), `mcp` 2.x mit `MCPServer` (Nachfolger von `FastMCP`), Pixel-Differenz statt reinem
 Perceptual-Hash (erkennt Tippen und Scrollen), inkrementelles Vacuum statt täglichem Voll-VACUUM (gibt Platz
 frei, ohne die Datei komplett neu zu schreiben).
+
+## macOS
+
+Zeitspur läuft auch auf dem Mac (Apple Silicon, ab macOS 14) – derzeit als Eigenbau auf dem Branch `macos`,
+ohne Releases und ohne automatische Updates. Dahinter steckt dasselbe Programm; was Windows-Schnittstellen braucht,
+hat am Mac ein eigenes Gegenstück. Unter Windows ändert sich dadurch nichts.
+
+| | Windows | Mac |
+|---|---|---|
+| Datenordner | `%LOCALAPPDATA%\Zeitspur` | `~/Library/Application Support/Zeitspur` |
+| Protokolle | `…\Zeitspur\logs` | `~/Library/Logs/Zeitspur` |
+| Schutz von Schlüssel und Zugangsdaten | DPAPI | Schlüsselbund (Eintrag „Zeitspur“) |
+| Bildschirmfotos | mss | ScreenCaptureKit |
+| Texterkennung | Tesseract | Apple Vision (Neural Engine) |
+| Bedienung | Infobereich (Tray) | Menüleiste; im Dock nur bei offenem Zeitstrahl |
+| Automatischer Start | Run-Schlüssel | LaunchAgent in `~/Library/LaunchAgents` |
+| Claude Desktop eintragen | Installer | Menüleiste → „In Claude Desktop eintragen …“ |
+
+### Bauen und signieren
+
+```bash
+uv python install 3.13
+uv venv --python 3.13 .venv
+uv pip install --python .venv/bin/python -r requirements-dev.txt
+.venv/bin/python -m pytest -q            # Tests
+./build_mac.sh                           # Tests, Programmsymbol, PyInstaller, Signatur -> dist/Zeitspur.app
+```
+
+macOS merkt sich die Freigabe für Bildschirmaufnahmen und den Zugriff auf den Schlüsselbund-Eintrag anhand der
+Signatur. Ein ad hoc signierter Build gilt nach jedem Neubau als neues Programm: Die Freigabe ist weg, und macOS
+fragt erneut nach dem Schlüsselbund. Abhilfe für den Eigengebrauch ist ein selbst erstelltes Zertifikat – ein
+Apple-Entwicklerkonto braucht es erst für die Weitergabe an andere:
+
+1. **Schlüsselbundverwaltung** öffnen → Menü **Schlüsselbundverwaltung → Zertifikatsassistent → Zertifikat
+   erstellen …**
+2. Name z. B. `Zeitspur Entwicklung`, Identitätstyp **Selbstsigniertes Stammzertifikat**, Zertifikattyp
+   **Codesignatur** → Erstellen.
+3. Bauen mit `ZEITSPUR_SIGN_IDENTITY="Zeitspur Entwicklung" ./build_mac.sh`. Bei der ersten Signatur fragt macOS
+   einmal nach dem Anmeldepasswort („Immer erlauben“).
+
+### Einrichten
+
+1. `dist/Zeitspur.app` in den Ordner „Programme“ (`/Applications`) kopieren und starten. Zeitspur erscheint in der Menüleiste; beim ersten
+   Start öffnet sich die Ersteinrichtung.
+2. **Bildschirmaufnahme freigeben:** Menüleiste → „Bildschirmaufnahme erlauben …“ öffnet die Systemeinstellungen
+   (Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme). Zeitspur einschalten und neu starten. Ohne
+   Freigabe nimmt Zeitspur nichts auf und sagt das deutlich – es speichert nie leere Bilder.
+3. Optional: „Beim Anmelden starten“ im Menü und „In Claude Desktop eintragen …“ (Claude Desktop vorher mit ⌘Q
+   beenden, danach wieder starten).
+
+### Energie
+
+Am Mac zählt der Akku zuerst. Die Aufnahme arbeitet deshalb zweistufig: Je Takt liefert ScreenCaptureKit nur ein
+160 Pixel breites Vorschaubild (die Grafikeinheit verkleinert), verglichen mit dem zuletzt gespeicherten Bild.
+Nur wenn sich etwas geändert hat, wird der Bildschirm in Speichergröße aufgenommen, kodiert und erkannt – direkt in
+der Größe, die die Datenbank braucht, statt in voller Retina-Auflösung. Im Akkubetrieb halbiert sich der Takt,
+die Texterkennung wartet aufs Netzteil (und holt dann aus der Datenbank nach), ebenso Sicherung und Aufräumen. Das
+Symbol in der Menüleiste ist ein ruhiges Standbild; Statuszeilen werden erst beim Öffnen des Menüs gelesen.
+
+### Plugins am Mac
+
+Verfügbar: Teams-Anrufe (Microsoft Graph), Kalender per ICS-Link, Git-Commits, GitHub, Standort-Historie
+(Dawarich) und der Langdock-Zugang. Plugins, die Windows-Schnittstellen brauchen (Outlook, Outlook-Mails,
+Teams-Gespräche lokal, Gespräche in allen Apps, Windows-Benachrichtigungen, Browser-Verlauf, PC-Zeiten,
+WLAN-Netze, Windows-Standort), blendet Zeitspur am Mac aus.
 
 ## Lizenz
 

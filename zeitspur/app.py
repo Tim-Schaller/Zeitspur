@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import threading
 import time
 from dataclasses import fields
@@ -288,7 +289,12 @@ class App:
     def start_workers(self) -> None:
         assert self.storage is not None
         cfg, storage = self.cfg, self.storage
-        self.engine = TesseractEngine(lang=cfg.ocr_language, psm=cfg.ocr_psm, min_confidence=cfg.ocr_min_confidence)
+        if sys.platform == "darwin":   # am Mac: Apple Vision statt tesseract.exe, gleiche Schnittstelle
+            from .macocr import VisionEngine
+
+            self.engine = VisionEngine(lang=cfg.ocr_language, psm=cfg.ocr_psm, min_confidence=cfg.ocr_min_confidence)
+        else:
+            self.engine = TesseractEngine(lang=cfg.ocr_language, psm=cfg.ocr_psm, min_confidence=cfg.ocr_min_confidence)
         if self.engine.available():
             missing = self.engine.missing_languages()
             if missing:

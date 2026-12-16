@@ -66,6 +66,7 @@ class OcrWorker(threading.Thread):
     def run(self) -> None:
         # Niedrige Prioritaet, aber KEIN Hintergrundmodus: der wuerde Tesseract auf Hybrid-CPUs
         # auf die Sparkerne zwingen und jede Seite in den Timeout laufen lassen (siehe winutil).
+        # Am Mac: QoS "utility" statt "background" - Vision ist dort sonst gut viermal langsamer (siehe macocr).
         winutil.set_thread_low_priority()
         while not self.stop_event.is_set():
             if self.pause_on_battery and winutil.on_battery():

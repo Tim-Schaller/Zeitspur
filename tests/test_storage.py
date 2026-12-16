@@ -1,5 +1,6 @@
 import glob
 import os
+import sys
 from datetime import datetime, timedelta
 
 import pytest
@@ -211,6 +212,7 @@ def test_incremental_vacuum_shrinks_file(tmp_path, key):
     s.close()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="%TEMP% nur unter Windows")
 def test_no_plaintext_temp_files_during_heavy_queries(storage):
     """temp_store=MEMORY: SQLite darf keine etilqs_*-Sortierdateien in %TEMP% anlegen."""
     tmp = os.environ.get("TEMP") or os.environ.get("TMP")

@@ -19,6 +19,38 @@ def _isolated_data_dir(tmp_path, monkeypatch):
     return d
 
 
+class MemoryKeychain:
+    """Ersatz fuer den Mac-Schluesselbund im Arbeitsspeicher (gleiche Schnittstelle wie mackeychain._SystemKeychain)."""
+
+    def __init__(self):
+        self.items: dict[tuple[str, str], bytes] = {}
+
+    def get(self, service, account):
+        return self.items.get((service, account))
+
+    def add(self, service, account, value):
+        if (service, account) in self.items:
+            return False
+        self.items[(service, account)] = bytes(value)
+        return True
+
+    def delete(self, service, account):
+        return self.items.pop((service, account), None) is not None
+
+
+@pytest.fixture(autouse=True)
+def _isolated_keychain(monkeypatch):
+    """Am Mac: Tests fassen den echten Schluesselbund so wenig an wie den echten Datenordner."""
+    if sys.platform != "darwin":
+        return None
+    from zeitspur import mackeychain
+
+    store = MemoryKeychain()
+    monkeypatch.setattr(mackeychain, "_store", store)
+    monkeypatch.setattr(mackeychain, "_master_cache", None)
+    return store
+
+
 @pytest.fixture
 def data_dir(_isolated_data_dir):
     """Expliziter Zugriff auf den isolierten Datenordner."""

@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from zeitspur.config import Config, ConfigError, load_config, save_config
@@ -75,6 +77,7 @@ def test_default_db_path_follows_data_dir(data_dir):
     assert cfg.resolved_db_path == data_dir / "zeitspur.db"  # Default folgt dem (ggf. ueberschriebenen) Datenordner
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="%VAR%-Pfade nur unter Windows")
 def test_custom_db_path_expands_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     cfg = Config(db_path="%LOCALAPPDATA%/Anderswo/zeitspur.db")

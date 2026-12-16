@@ -6,6 +6,7 @@ Alle Orte und Koordinaten sind erfunden.
 from __future__ import annotations
 
 import json
+import sys
 import threading
 from datetime import datetime
 
@@ -99,6 +100,7 @@ def test_aufenthalte_aus_pc_messungen():
     assert segs[0].inferred == [(T(8, 55), T(13))]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Registry nur unter Windows")
 def test_windows_erlaubt_den_zugriff_nicht(monkeypatch):
     import winreg
 

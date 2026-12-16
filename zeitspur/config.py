@@ -1,4 +1,7 @@
-"""Konfiguration: %LOCALAPPDATA%\\Zeitspur\\config.yaml laden, validieren, speichern."""
+"""Konfiguration: %LOCALAPPDATA%\\Zeitspur\\config.yaml laden, validieren, speichern.
+
+Am Mac liegt der Datenordner unter ~/Library/Application Support/Zeitspur, die Protokolle unter ~/Library/Logs/Zeitspur.
+"""
 from __future__ import annotations
 
 import ctypes
@@ -19,6 +22,8 @@ ENV_DATA_DIR = "ZEITSPUR_DATA_DIR"  # Override fuer Tests / portable Nutzung
 
 DB_FILE_NAME = "zeitspur.db"
 DEFAULT_DB_PATH = f"%LOCALAPPDATA%/Zeitspur/{DB_FILE_NAME}"
+if sys.platform == "darwin":
+    DEFAULT_DB_PATH = f"~/Library/Application Support/Zeitspur/{DB_FILE_NAME}"
 DEFAULT_EXCLUDED_PROCESSES = ["KeePass.*", ".*Banking.*"]
 DEFAULT_EXCLUDED_TITLES = [".*Inkognito.*", ".*Private Browsing.*", ".*InPrivate.*", ".*Privates Fenster.*"]
 # Karte ohne eingestellten Startpunkt: geografische Mitte Deutschlands, Zoom 6 (ganz Deutschland im Blick).
@@ -260,6 +265,8 @@ def data_dir() -> Path:
     override = os.environ.get(ENV_DATA_DIR)
     if override:
         return Path(expand_path(override))
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / APP_NAME
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     return Path(base) / APP_NAME
 
@@ -273,6 +280,8 @@ def key_path() -> Path:
 
 
 def logs_dir() -> Path:
+    if sys.platform == "darwin" and not os.environ.get(ENV_DATA_DIR):
+        return Path.home() / "Library" / "Logs" / APP_NAME
     return data_dir() / "logs"
 
 
@@ -287,6 +296,11 @@ def ensure_data_dir(path: Path | None = None) -> Path:
     """Legt den Datenordner an und nimmt ihn aus der Windows-Suchindexierung heraus."""
     d = path or data_dir()
     d.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":
+        # Nur fuer dieses Benutzerkonto lesbar; Protokolle liegen am Mac unter ~/Library/Logs/Zeitspur
+        os.chmod(d, 0o700)
+        (logs_dir() if path is None else d / "logs").mkdir(parents=True, exist_ok=True)
+        return d
     (d / "logs").mkdir(exist_ok=True)
     if sys.platform == "win32":
         try:

@@ -2,6 +2,7 @@ import asyncio
 import io
 import json
 import os
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -402,6 +403,7 @@ def test_print_config_names_the_file_claude_desktop_reads(claude_home, cli, caps
     assert '"Zeitspur"' in out and "claude mcp add Zeitspur" in out and "vollständig beenden" in out
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="python.exe/Zeitspur.exe nur unter Windows")
 def test_server_command_variants(monkeypatch, tmp_path):
     # Entwicklungsmodus: Python-Interpreter + Modul
     cmd = server_command()

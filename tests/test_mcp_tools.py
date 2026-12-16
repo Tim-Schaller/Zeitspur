@@ -29,6 +29,9 @@ CLASSIC_EXE = r"C:\Users\Mustermann\AppData\Local\AnthropicClaude\app-1.0.0\clau
 BUNDLED_CODE_EXE = r"C:\Users\Mustermann\AppData\Roaming\Claude\claude-code\2.1.0\abc123\claude.exe"
 
 
+windows_paths = pytest.mark.skipif(sys.platform != "win32", reason="Claude-Desktop-Pfade/Prozesse unter Windows (Mac: test_mac_mcp.py)")
+
+
 @pytest.fixture(autouse=True)
 def claude_home(tmp_path, monkeypatch):
     """Erfundene AppData-Ordner fuer jeden Test dieser Datei - die echte Claude-Desktop-Konfiguration wird nie
@@ -218,6 +221,7 @@ def test_register_claude_desktop_merges_config(tmp_path):
     assert _read_json(fresh)["mcpServers"]["Zeitspur"]["command"]
 
 
+@windows_paths
 def test_config_path_of_store_version(claude_home):
     """Store-/MSIX-Ausgabe: Claude Desktop liest die Datei im Paketordner, nicht unter %APPDATA%\\Claude."""
     _write_json(claude_home.store, {"preferences": {}})
@@ -227,6 +231,7 @@ def test_config_path_of_store_version(claude_home):
     assert claude_desktop_config_paths() == [claude_home.store]
 
 
+@windows_paths
 def test_config_paths_when_both_exist(claude_home):
     """Beide Dateien vorhanden (beide Ausgaben installiert oder eine fruehere Registrierung): beide, Store zuerst."""
     _write_json(claude_home.classic, {})
@@ -235,6 +240,7 @@ def test_config_paths_when_both_exist(claude_home):
     assert claude_desktop_config_paths() == [claude_home.store, claude_home.classic]
 
 
+@windows_paths
 def test_config_path_before_claude_desktop_wrote_one(claude_home):
     """Noch keine Datei: anlegen, wo die installierte Ausgabe liest."""
     assert claude_desktop_config_paths() == [claude_home.classic]   # klassisches Setup (oder noch nichts installiert)
@@ -242,6 +248,7 @@ def test_config_path_before_claude_desktop_wrote_one(claude_home):
     assert claude_desktop_config_paths() == [claude_home.store]
 
 
+@windows_paths
 def test_register_writes_every_config_claude_desktop_reads(claude_home):
     _write_json(claude_home.store, {"mcpServers": {"Andere": {"command": "x"}}, "preferences": {"a": 1}},
                 encoding="utf-8-sig")   # mit BOM, wie von manchem Editor gespeichert
@@ -257,6 +264,7 @@ def test_register_writes_every_config_claude_desktop_reads(claude_home):
     assert _read_json(claude_home.classic.with_suffix(".json.bak")) == {"theme": "dark"}
 
 
+@windows_paths
 def test_register_creates_config_of_store_version(claude_home):
     claude_home.package.mkdir(parents=True)
     assert register_claude_desktop() == [claude_home.store]
@@ -264,6 +272,7 @@ def test_register_creates_config_of_store_version(claude_home):
     assert not claude_home.classic.exists()
 
 
+@windows_paths
 def test_register_writes_one_file_only_once(claude_home):
     """Laeuft der Prozess im Container von Claude Desktop, fuehrt auch %APPDATA%\\Claude zur Datei im Paketordner
     (hier per Hardlink nachgestellt). Sie wird nur einmal geschrieben - sonst ersetzte die zweite Sicherung die
@@ -280,6 +289,7 @@ def test_register_writes_one_file_only_once(claude_home):
     assert not claude_home.classic.with_suffix(".json.bak").exists()
 
 
+@windows_paths
 def test_register_leaves_all_files_alone_if_one_is_broken(claude_home):
     _write_json(claude_home.store, {"theme": "dark"})
     claude_home.classic.parent.mkdir(parents=True)
@@ -320,6 +330,7 @@ class _FakeProcess:
         return self._exe
 
 
+@windows_paths
 def test_claude_desktop_running(monkeypatch):
     procs = [_FakeProcess("explorer.exe", r"C:\Windows\explorer.exe"),
              _FakeProcess("claude.exe", BUNDLED_CODE_EXE),               # Claude Code laeuft - zaehlt nicht
@@ -333,6 +344,7 @@ def test_claude_desktop_running(monkeypatch):
     assert claude_desktop_running() is True
 
 
+@windows_paths
 def test_cli_registers_when_claude_desktop_is_closed(claude_home, cli, capsys):
     claude_home.package.mkdir(parents=True)
     assert mcp_server.main(["--register-claude-desktop"]) == 0
@@ -342,6 +354,7 @@ def test_cli_registers_when_claude_desktop_is_closed(claude_home, cli, capsys):
     assert cli.shown == []
 
 
+@windows_paths
 def test_cli_refuses_while_claude_desktop_runs(claude_home, cli, monkeypatch, capsys):
     """Konsole: nichts schreiben, erklaeren, wie man Claude Desktop ganz beendet - und es nie selbst beenden."""
     _write_json(claude_home.store, {"theme": "dark"})
@@ -354,6 +367,7 @@ def test_cli_refuses_while_claude_desktop_runs(claude_home, cli, monkeypatch, ca
     assert not claude_home.store.with_suffix(".json.bak").exists()
 
 
+@windows_paths
 def test_cli_quiet_for_installer(claude_home, cli, monkeypatch):
     """Installer (--quiet, Fenster-Programm ohne Konsole): kein Meldungsfenster, nur der Rueckgabewert."""
     monkeypatch.setattr("sys.stdout", None)
@@ -366,6 +380,7 @@ def test_cli_quiet_for_installer(claude_home, cli, monkeypatch):
     assert cli.shown == []
 
 
+@windows_paths
 def test_cli_window_offers_retry(claude_home, cli, monkeypatch):
     """Fenster-Programm: Hinweis mit "Wiederholen"; ist Claude Desktop danach beendet, wird eingetragen."""
     monkeypatch.setattr("sys.stdout", None)
@@ -379,6 +394,7 @@ def test_cli_window_offers_retry(claude_home, cli, monkeypatch):
     assert _read_json(claude_home.classic)["mcpServers"]["Zeitspur"] == server_command()
 
 
+@windows_paths
 def test_cli_window_cancel_writes_nothing(claude_home, cli, monkeypatch):
     monkeypatch.setattr("sys.stdout", None)
     monkeypatch.setattr(mcp_server, "claude_desktop_running", lambda: True)
@@ -387,6 +403,7 @@ def test_cli_window_cancel_writes_nothing(claude_home, cli, monkeypatch):
     assert len(cli.shown) == 1 and not claude_home.classic.exists()
 
 
+@windows_paths
 def test_cli_reports_broken_config(claude_home, cli, capsys):
     claude_home.classic.parent.mkdir(parents=True)
     claude_home.classic.write_text("[1, 2]", encoding="utf-8")
@@ -395,6 +412,7 @@ def test_cli_reports_broken_config(claude_home, cli, capsys):
     assert claude_home.classic.read_text(encoding="utf-8") == "[1, 2]"
 
 
+@windows_paths
 def test_print_config_names_the_file_claude_desktop_reads(claude_home, cli, capsys):
     _write_json(claude_home.store, {})
     assert mcp_server.main(["--print-config"]) == 0

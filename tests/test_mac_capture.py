@@ -248,7 +248,7 @@ def test_meldung_ja_nein_ueber_osascript(monkeypatch):
         return subprocess.CompletedProcess(args, 0, stdout="button returned:Ja\n", stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    assert macutil._osascript_dialog('Text mit "Anführungszeichen"', "Zeitspur", 0x14, True) == macutil.IDYES
+    assert macutil._osascript_dialog('Text mit "Anführungszeichen"', "Zeitspur", 0x14) == macutil.IDYES
     assert seen["env"]["ZS_TEXT"] == 'Text mit "Anführungszeichen"'      # Text nie im Skript selbst
     assert "Anführungszeichen" not in seen["script"] and "stop" in seen["script"]
 
@@ -451,3 +451,20 @@ def test_bildschirmliste_wird_nur_bei_bedarf_neu_gelesen(monkeypatch):
     cache.get(("a",), {300})                                   # neues ausgeschlossenes Fenster
     cache.get(("b",), set())                                   # Monitore geaendert
     assert len(reads) == 3
+
+
+def test_meldung_wiederholen_abbrechen(monkeypatch):
+    import subprocess
+
+    answers = iter(["button returned:Wiederholen\n", "", "button returned:OK\n"])
+    scripts = []
+
+    def fake_run(args, **kw):
+        scripts.append(args[-1])
+        return subprocess.CompletedProcess(args, 0, stdout=next(answers), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert macutil._osascript_dialog("Bitte Claude beenden", "Zeitspur", 0x35) == macutil.IDRETRY
+    assert macutil._osascript_dialog("Bitte Claude beenden", "Zeitspur", 0x35) == macutil.IDCANCEL   # Esc
+    assert 'buttons {"Abbrechen", "Wiederholen"} default button "Wiederholen"' in scripts[0]
+    assert macutil._osascript_dialog("Fertig", "Zeitspur", 0x40) == macutil.IDOK

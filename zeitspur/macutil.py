@@ -554,23 +554,33 @@ def open_external(target: str) -> None:
 
 # --------------------------------------------------------------------------- Meldungen
 
-IDOK, IDYES, IDNO = 1, 6, 7
+IDOK, IDCANCEL, IDRETRY, IDYES, IDNO = 1, 2, 4, 6, 7
+# Knopfsaetze wie bei MessageBoxW (flags & 0x0F): Beschriftung und Rueckgabewert, der erste ist die Vorgabe
+_BUTTONS = {
+    0x00: (("OK", IDOK),),
+    0x01: (("OK", IDOK), ("Abbrechen", IDCANCEL)),
+    0x04: (("Ja", IDYES), ("Nein", IDNO)),
+    0x05: (("Wiederholen", IDRETRY), ("Abbrechen", IDCANCEL)),
+}
+
+
+def _buttons(flags: int):
+    return _BUTTONS.get(flags & 0x0F, _BUTTONS[0x00])
 
 
 def message_box(text: str, title: str = "Zeitspur", flags: int = 0x40) -> int:
-    """Meldung wie MessageBoxW (MB_ICONERROR=0x10, MB_ICONWARNING=0x30, MB_ICONINFORMATION=0x40, MB_YESNO=0x4).
-    Liefert IDOK, IDYES oder IDNO. Im Hauptthread als NSAlert, sonst ueber osascript (blockiert nie die
-    Oberflaeche)."""
-    yes_no = bool(flags & 0x04)
+    """Meldung wie MessageBoxW (MB_ICONERROR=0x10, MB_ICONWARNING=0x30, MB_ICONINFORMATION=0x40; Knoepfe MB_OK,
+    MB_OKCANCEL, MB_YESNO, MB_RETRYCANCEL) mit denselben Rueckgabewerten. Im Hauptthread als NSAlert, sonst ueber
+    osascript (blockiert nie die Oberflaeche)."""
     if threading.current_thread() is threading.main_thread():
         try:
-            return _alert(text, title, flags, yes_no)
+            return _alert(text, title, flags)
         except Exception:
             log.debug("NSAlert nicht moeglich", exc_info=True)
-    return _osascript_dialog(text, title, flags, yes_no)
+    return _osascript_dialog(text, title, flags)
 
 
-def _alert(text: str, title: str, flags: int, yes_no: bool) -> int:
+def _alert(text: str, title: str, flags: int) -> int:
     from AppKit import (NSAlert, NSAlertFirstButtonReturn, NSAlertStyleCritical, NSAlertStyleInformational,
                         NSAlertStyleWarning, NSApplication, NSApplicationActivationPolicyAccessory)
 
@@ -583,37 +593,35 @@ def _alert(text: str, title: str, flags: int, yes_no: bool) -> int:
     icon = flags & 0x70
     alert.setAlertStyle_(NSAlertStyleCritical if icon == 0x10 else NSAlertStyleWarning if icon == 0x30
                          else NSAlertStyleInformational)
-    if yes_no:
-        alert.addButtonWithTitle_("Ja")
-        alert.addButtonWithTitle_("Nein")
-    else:
-        alert.addButtonWithTitle_("OK")
+    buttons = _buttons(flags)
+    for label, _ in buttons:
+        alert.addButtonWithTitle_(label)
     app.activateIgnoringOtherApps_(True)
-    answer = alert.runModal()
-    if yes_no:
-        return IDYES if answer == NSAlertFirstButtonReturn else IDNO
-    return IDOK
+    index = int(alert.runModal()) - int(NSAlertFirstButtonReturn)
+    return buttons[index][1] if 0 <= index < len(buttons) else buttons[-1][1]
 
 
-def _osascript_dialog(text: str, title: str, flags: int, yes_no: bool) -> int:
+def _osascript_dialog(text: str, title: str, flags: int) -> int:
     import subprocess
 
     icon = flags & 0x70
     icon_name = "stop" if icon == 0x10 else "caution" if icon == 0x30 else "note"
-    buttons = '{"Nein", "Ja"}' if yes_no else '{"OK"}'
-    default = '"Ja"' if yes_no else '"OK"'
+    buttons = _buttons(flags)
+    labels = ", ".join(f'"{label}"' for label, _ in reversed(buttons))   # rechts steht die Vorgabe
     script = (f'display dialog (system attribute "ZS_TEXT") with title (system attribute "ZS_TITLE") '
-              f'buttons {buttons} default button {default} with icon {icon_name}')
+              f'buttons {{{labels}}} default button "{buttons[0][0]}" with icon {icon_name}')
     env = dict(os.environ, ZS_TEXT=text, ZS_TITLE=title)
     try:
         out = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, env=env,
                              timeout=3600)
     except Exception:
         log.debug("osascript-Dialog fehlgeschlagen", exc_info=True)
-        return IDNO if yes_no else IDOK
-    if yes_no:
-        return IDYES if "Ja" in (out.stdout or "") else IDNO
-    return IDOK
+        return buttons[-1][1]
+    answer = (out.stdout or "").strip().rsplit(":", 1)[-1]
+    for label, value in buttons:
+        if answer == label:
+            return value
+    return buttons[-1][1]   # abgebrochen (Esc) = letzter Knopf: Nein/Abbrechen
 
 
 def ensure_window_on_screen(title: str) -> bool:

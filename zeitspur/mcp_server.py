@@ -621,6 +621,8 @@ def claude_desktop_config_paths() -> list[Path]:
     Windows auch %APPDATA%\\Claude dorthin um), zaehlt sie nur einmal - sonst ueberschriebe die zweite
     Sicherung .bak die erste mit dem bereits geaenderten Stand.
     """
+    if sys.platform == "darwin":   # am Mac gibt es nur einen Ort
+        return [Path.home() / "Library" / "Application Support" / "Claude" / CLAUDE_CONFIG_NAME]
     store = [d / "LocalCache" / "Roaming" / "Claude" / CLAUDE_CONFIG_NAME for d in claude_desktop_package_dirs()]
     classic = _env_dir("APPDATA", "Roaming") / "Claude" / CLAUDE_CONFIG_NAME
     found: list[Path] = []
@@ -640,12 +642,27 @@ def is_claude_desktop_exe(path: str | None) -> bool:
     return p.endswith("\\claude.exe") and ("\\windowsapps\\claude_" in p or "\\anthropicclaude\\" in p)
 
 
+def is_claude_desktop_app(path: str | None) -> bool:
+    """Mac: Gehoert diese Programmdatei zu Claude Desktop (Claude.app)? Claude Code heisst "claude" und zaehlt nicht."""
+    return (path or "").endswith("/Claude.app/Contents/MacOS/Claude")
+
+
 def claude_desktop_running() -> bool:
     """Laeuft Claude Desktop? Dann haelt es seine Konfiguration im Speicher und schreibt die ganze Datei bei
     naechster Gelegenheit (etwa geaenderten Einstellungen) neu - ein Eintrag von aussen ginge verloren.
     Am 04.10.2026 so beobachtet: Ein von Hand ergaenzter Server war nach wenigen Minuten wieder weg."""
     import psutil
 
+    if sys.platform == "darwin":
+        for proc in psutil.process_iter(["name"]):
+            if proc.info.get("name") != "Claude":
+                continue
+            try:
+                if is_claude_desktop_app(proc.exe()):
+                    return True
+            except psutil.Error:
+                continue
+        return False
     for proc in psutil.process_iter(["name"]):
         if (proc.info.get("name") or "").lower() != "claude.exe":
             continue
@@ -716,6 +733,17 @@ CLAUDE_RUNNING_TEXT = (
     "Claude Desktop im Hintergrund weiter.")
 
 
+CLAUDE_RUNNING_TEXT_MAC = (
+    "Claude Desktop läuft gerade. Es hält seine Einstellungen im Speicher und schreibt sie bei nächster "
+    "Gelegenheit zurück – ein Eintrag für Zeitspur würde dabei wieder überschrieben.\n\n"
+    "Bitte Claude Desktop vollständig beenden: im Menü „Claude“ → „Claude beenden“ (⌘Q). Das Fenster nur zu "
+    "schließen genügt nicht, dann läuft Claude Desktop weiter.")
+
+
+def _claude_running_text() -> str:
+    return CLAUDE_RUNNING_TEXT_MAC if sys.platform == "darwin" else CLAUDE_RUNNING_TEXT
+
+
 def _notify(text: str, *, quiet: bool, flags: int = 0x40) -> None:
     """Meldung an den Nutzer: in der Konsole als Text, als Fenster-Programm (ohne stdout) als Meldungsfenster."""
     if sys.stdout:
@@ -737,9 +765,9 @@ def register_cli(*, quiet: bool) -> int:
     while claude_desktop_running():
         log.warning("Claude Desktop laeuft - Registrierung nicht geschrieben")
         if sys.stdout or quiet:
-            _notify(CLAUDE_RUNNING_TEXT + "\n\nDanach den Befehl erneut ausführen.", quiet=quiet)
+            _notify(_claude_running_text() + "\n\nDanach den Befehl erneut ausführen.", quiet=quiet)
             return EXIT_CLAUDE_DESKTOP_RUNNING
-        if winutil.message_box(CLAUDE_RUNNING_TEXT + "\n\nDanach auf „Wiederholen“ klicken.",
+        if winutil.message_box(_claude_running_text() + "\n\nDanach auf „Wiederholen“ klicken.",
                                flags=MB_RETRYCANCEL_WARNING) != IDRETRY:
             return EXIT_CLAUDE_DESKTOP_RUNNING
     try:

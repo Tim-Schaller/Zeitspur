@@ -159,6 +159,7 @@ class MenuBarIcon:
         self._add(menu, "Bildschirmaufnahme erlauben …", self._request_permission, key="permission")
         menu.addItem_(NSMenuItem.separatorItem())
         self._add(menu, "Beim Anmelden starten", self._toggle_autostart, key="autostart")
+        self._add(menu, "In Claude Desktop eintragen …", self._register_claude)
         self._add(menu, "Protokolle öffnen", app.open_logs)
         self._add(menu, "Datenbank komprimieren", self._compact)
         updates = self._add(menu, "Nach Updates suchen", app.check_updates)
@@ -309,6 +310,26 @@ class MenuBarIcon:
         enabled = autostart.set_enabled(not autostart.is_enabled())
         self.notify("Zeitspur startet ab jetzt automatisch beim Anmelden."
                     if enabled else "Automatischer Start beim Anmelden ist ausgeschaltet.")
+
+    def _register_claude(self) -> None:
+        """Zeitspur als MCP-Server in Claude Desktop eintragen (unter Windows erledigt das der Installer).
+        Claude Desktop muss dafuer beendet sein - Zeitspur beendet es nie selbst."""
+        from . import mcp_server, winutil
+
+        while mcp_server.claude_desktop_running():
+            if winutil.message_box(mcp_server.CLAUDE_RUNNING_TEXT_MAC + "\n\nDanach auf „Wiederholen“ klicken.",
+                                   flags=mcp_server.MB_RETRYCANCEL_WARNING) != mcp_server.IDRETRY:
+                return
+        try:
+            paths = mcp_server.register_claude_desktop()
+        except (OSError, ValueError) as e:
+            log.error("Registrierung in Claude Desktop fehlgeschlagen: %s", e)
+            winutil.message_box(f"Zeitspur konnte nicht in Claude Desktop eingetragen werden:\n\n{e}",
+                                flags=mcp_server.MB_ICONERROR)
+            return
+        log.info("Claude-Desktop-Konfiguration aktualisiert: %s", ", ".join(str(p) for p in paths))
+        winutil.message_box("Zeitspur wurde in Claude Desktop eingetragen:\n\n" + "\n".join(str(p) for p in paths)
+                            + "\n\nClaude Desktop jetzt wieder starten – dann steht Zeitspur dort bereit.")
 
     def _request_permission(self) -> None:
         from . import winutil

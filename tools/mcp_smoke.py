@@ -12,6 +12,7 @@ import os
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -93,7 +94,7 @@ def main() -> int:
     if args.mcp_flag:
         cmd.append("--mcp")
     env = dict(os.environ)
-    env.setdefault("ZEITSPUR_DATA_DIR", str(Path(os.environ["TEMP"]) / "ZeitspurSmoke-demo"))
+    env.setdefault("ZEITSPUR_DATA_DIR", str(Path(os.environ.get("TEMP") or tempfile.gettempdir()) / "ZeitspurSmoke-demo"))
     print("Kommando:", cmd, "| Datenordner:", env["ZEITSPUR_DATA_DIR"])
     client = Client(cmd, env)
     ok = True

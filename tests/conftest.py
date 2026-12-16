@@ -39,7 +39,7 @@ class MemoryKeychain:
 
 
 @pytest.fixture(autouse=True)
-def _isolated_keychain(monkeypatch):
+def _isolated_keychain(monkeypatch, tmp_path):
     """Am Mac: Tests fassen den echten Schluesselbund so wenig an wie den echten Datenordner. Die Aufnahmetests
     laufen wie unter Windows, als waere die Bildschirmaufnahme freigegeben (sie liefern ihre Bilder selbst);
     was ohne Freigabe passiert, pruefen eigene Tests."""
@@ -48,6 +48,11 @@ def _isolated_keychain(monkeypatch):
     from zeitspur import maccapture, mackeychain, winutil
     from zeitspur.capture import CaptureLoop
 
+    # Eigenes Home je Test: Pfade unter ~/Library (Claude-Desktop-Konfiguration, LaunchAgents, Protokolle)
+    # zeigen so nie auf die echten Dateien
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
     store = MemoryKeychain()
     monkeypatch.setattr(mackeychain, "_store", store)
     monkeypatch.setattr(mackeychain, "_master_cache", None)

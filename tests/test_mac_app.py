@@ -173,3 +173,33 @@ def test_fensterstart_mit_kennung_fuer_kartenkacheln():
     assert '"user_agent": "Zeitspur/" + __version__' in source
     assert service_main.MAC_MENU_TEXTS["cocoa.menu.copy"] == "Kopieren"
     assert __version__
+
+
+def test_fenster_kommt_beim_zeigen_nach_vorne(monkeypatch):
+    """Seit macOS 14 entstand das Fenster sonst hinter dem aktiven Programm - die Ersteinrichtung blieb unsichtbar."""
+    from zeitspur import app as app_mod
+    from zeitspur import macmenubar
+
+    calls = []
+    monkeypatch.setattr(macmenubar, "bring_to_front", lambda title="Zeitspur": calls.append("vorne"))
+    monkeypatch.setattr(macmenubar, "set_dock_visible", lambda visible: calls.append(("dock", visible)))
+    monkeypatch.setattr(winutil, "ensure_window_on_screen", lambda title: False)
+
+    class Window:
+        def show(self):
+            calls.append("show")
+
+        def restore(self):
+            calls.append("restore")
+
+    host = app_mod.App.__new__(app_mod.App)
+    host.window, host._visible = Window(), False
+    host.window_loaded = threading.Event()
+    host._reveal_pending = False
+    host._reveal_lock = threading.Lock()
+    app_mod.App.show_window(host)
+    assert calls == [("dock", True), "show", "restore", "vorne"]
+    calls.clear()
+    host._visible = True                       # Start mit sichtbarem Fenster (Ersteinrichtung)
+    app_mod.App.on_loaded(host)
+    assert calls == ["vorne"]

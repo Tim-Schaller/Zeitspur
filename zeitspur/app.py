@@ -100,6 +100,10 @@ class App:
         self.window_loaded.set()
         if not self._reveal() and self._visible:
             self._run_js("window.zeitspur && window.zeitspur.onShown()")
+        if sys.platform == "darwin" and self._visible:
+            from .macmenubar import bring_to_front
+
+            bring_to_front()   # sonst laege z. B. die Ersteinrichtung hinter dem gerade aktiven Programm
 
     def reveal_when_loaded(self, splash, timeout_s: float = REVEAL_TIMEOUT_S, show_window: bool = True) -> None:
         """Das Fenster wurde versteckt erzeugt und erscheint erst, wenn seine Seite geladen ist - bis dahin
@@ -155,6 +159,10 @@ class App:
                 getattr(self.window, name)()
             except Exception:
                 log.debug("Fenster: %s() fehlgeschlagen", name, exc_info=True)
+        if sys.platform == "darwin":
+            from .macmenubar import bring_to_front
+
+            bring_to_front()   # laeuft nach pywebviews show() im Hauptthread
         # Nach show()/restore() ist das Fenster nicht mehr geparkt - erst jetzt laesst sich pruefen,
         # ob es (z. B. nach einem Monitorwechsel) ausserhalb aller Bildschirme liegt.
         try:

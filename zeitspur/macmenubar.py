@@ -92,6 +92,26 @@ def set_dock_visible(visible: bool) -> None:
     _on_main(apply)
 
 
+def bring_to_front(title: str = "Zeitspur") -> None:
+    """Das Fenster wirklich nach vorne holen. Seit macOS 14 ignoriert das System den Aufruf, mit dem pywebview
+    sich selbst aktiviert (activateIgnoringOtherApps) - das Fenster entstand dann hinter dem gerade aktiven
+    Programm, und die Ersteinrichtung blieb unsichtbar. orderFrontRegardless legt es in jedem Fall nach vorne;
+    activate() bittet zusaetzlich um den Fokus (das erlaubt macOS etwa nach einem Klick in die Menueleiste)."""
+    def apply() -> None:
+        app = NSApplication.sharedApplication()
+        app.setActivationPolicy_(POLICY_REGULAR)
+        if hasattr(app, "activate"):
+            app.activate()
+        else:   # pragma: no cover - vor macOS 14
+            app.activateIgnoringOtherApps_(True)
+        for window in app.windows():
+            if str(window.title() or "") == title and window.isVisible():
+                window.orderFrontRegardless()
+                window.makeKeyWindow()
+
+    _on_main(apply)
+
+
 def is_bundled() -> bool:
     try:
         return bool(NSBundle.mainBundle().bundleIdentifier())

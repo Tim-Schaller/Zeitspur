@@ -94,6 +94,7 @@ def _seed_demo_events(app, days: int) -> None:
     from tools.demo_ui import KNOWN_PLACES, _ms, demo_events
 
     app.cfg.known_places = list(KNOWN_PLACES)     # nur im Arbeitsspeicher: "Büro", "Zuhause"
+    app.cfg.map_enabled = True                    # erfundene Orte - die Karte darf sie zeigen
     for offset in range(days):
         day = date.today() - timedelta(days=offset)
         for source, rows in demo_events(day).items():

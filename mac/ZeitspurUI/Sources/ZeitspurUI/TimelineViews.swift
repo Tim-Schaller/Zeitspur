@@ -101,6 +101,9 @@ struct TimelineContentView: View {
                         } accessory: {
                             zoomControls
                         }
+                        if !day.locationStrip.isEmpty {
+                            PlacesCard(store: store, segments: day.locationStrip)
+                        }
                         if !store.usageByApp.isEmpty {
                             HStack(alignment: .top, spacing: 16) {
                                 GlassCard(title: "Tagesverlauf", systemImage: "chart.bar.fill") {

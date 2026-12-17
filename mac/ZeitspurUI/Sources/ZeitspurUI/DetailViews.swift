@@ -200,3 +200,81 @@ struct PlaceDetail: View {
         }
     }
 }
+
+/// "Orte" in der Tagesansicht: Tagesablauf (Aufenthalte und Fahrten) und - nur bei eingeschalteter Karte - eine
+/// Apple-Karte mit allen Orten des Tages. Klick auf einen Eintrag zeigt ihn im Inspector.
+struct PlacesCard: View {
+    @Bindable var store: TimelineStore
+    let segments: [LocationSegment]
+
+    var body: some View {
+        GlassCard(title: "Orte", systemImage: "mappin.and.ellipse") {
+            HStack(alignment: .top, spacing: 16) {
+                if store.state?.mapEnabled == true, !pins.isEmpty {
+                    Map(initialPosition: .automatic) {
+                        ForEach(pins, id: \.index) { pin in
+                            Marker(pin.segment.label, systemImage: "mappin", coordinate: pin.coordinate)
+                                .tint(Color(nsColor: NSColor(hex: pin.segment.colorHex)))
+                        }
+                        ForEach(routes, id: \.index) { route in
+                            MapPolyline(coordinates: route.coordinates).stroke(.orange, lineWidth: 3)
+                        }
+                    }
+                    .mapStyle(.standard(pointsOfInterest: .excludingAll))
+                    .frame(minWidth: 260, maxWidth: .infinity, minHeight: 240)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .id(store.dayKey)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+                        Button { store.pick(.place(index)) } label: { row(segment, selected: store.selectedPlace == index) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func row(_ segment: LocationSegment, selected: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: segment.kind == "trip" ? "arrow.triangle.turn.up.right.circle.fill"
+                  : segment.kind == "stay" ? "mappin.circle.fill" : "questionmark.circle")
+                .foregroundStyle(Color(nsColor: NSColor(hex: segment.colorHex)))
+                .font(.title3)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(segment.kind == "trip" ? "\(segment.label)\(segment.route.map { " \($0)" } ?? "")"
+                     : segment.kind == "stay" ? segment.label : "Ort unbekannt")
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                Text("\(segment.span) · \(segment.durationLabel)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(selected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
+    }
+
+    private struct Pin { let index: Int; let segment: LocationSegment; let coordinate: CLLocationCoordinate2D }
+    private struct Route { let index: Int; let coordinates: [CLLocationCoordinate2D] }
+
+    private var pins: [Pin] {
+        segments.enumerated().compactMap { index, s in
+            guard s.kind == "stay", let lat = s.lat, let lon = s.lon else { return nil }
+            return Pin(index: index, segment: s, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
+        }
+    }
+
+    private var routes: [Route] {
+        segments.enumerated().compactMap { index, s in
+            guard s.kind == "trip", let path = s.path, path.count > 1 else { return nil }
+            return Route(index: index, coordinates: path.compactMap {
+                $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil
+            })
+        }
+    }
+}

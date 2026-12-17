@@ -1,78 +1,89 @@
 import AppKit
 import SwiftUI
 
-/// Zeichenfläche des Zeitstrahls (AppKit): eine Spur je Monitor, Blöcke in App-Farbe, Zeitachse, Jetzt-Linie.
-/// Zeichnet nur, wenn sich etwas ändert - keine Animation, kein Takt. Wischen verschiebt, Pinch bzw.
-/// ⌘-Scrollen zoomt um den Mauszeiger, Klick wählt einen Block, Doppelklick zeigt den ganzen Tag.
-final class TimelineCanvasView: NSView {
-    struct Content: Equatable {
-        var lanes: [Lane] = []
-        var dayStart: Int64 = 0
-        var dayEnd: Int64 = 0
-        var range: ClosedRange<Int64> = 0...1
-        var selectedId: Int?
-        var nowMs: Int64?
-        static func == (a: Content, b: Content) -> Bool {
-            a.range == b.range && a.selectedId == b.selectedId && a.nowMs == b.nowMs && a.dayStart == b.dayStart
-                && a.lanes.map { $0.blocks } == b.lanes.map { $0.blocks }
+/// Eine Zeile des Zeitstrahls: Ereignisse eines Plugins (Termine, Gespräche …), die Standort-Spur oder ein Monitor.
+enum TimelineRow: Equatable {
+    case events(name: String, events: [DayEvent])
+    case places([LocationSegment])
+    case monitor(Lane)
+
+    var height: CGFloat {
+        if case .monitor = self { return 50 }
+        return 30
+    }
+
+    var label: String {
+        switch self {
+        case .events(let name, _): return name
+        case .places: return "Orte"
+        case .monitor(let lane): return "Monitor \(lane.monitorId)"
         }
     }
 
+    var symbol: String {
+        switch self {
+        case .places: return "mappin.and.ellipse"
+        case .monitor: return "display"
+        case .events(let name, _):
+            return ["Termine": "calendar", "Gespräche": "phone.fill", "Mails": "envelope.fill",
+                    "Mitteilungen": "bell.fill", "Web": "globe", "Entwicklung": "chevron.left.forwardslash.chevron.right",
+                    "PC": "desktopcomputer"][name] ?? "circle.grid.2x2"
+        }
+    }
+
+    static func == (a: TimelineRow, b: TimelineRow) -> Bool {
+        switch (a, b) {
+        case let (.events(n1, e1), .events(n2, e2)): return n1 == n2 && e1 == e2
+        case let (.places(s1), .places(s2)): return s1 == s2
+        case let (.monitor(l1), .monitor(l2)): return l1.monitorId == l2.monitorId && l1.blocks == l2.blocks
+        default: return false
+        }
+    }
+}
+
+/// Was gerade gewählt ist - für Ring und Inspector.
+enum TimelinePick: Equatable {
+    case block(Block)
+    case event(DayEvent)
+    case place(Int)
+}
+
+/// Zeichenfläche des Zeitstrahls (AppKit): Ereignis-Zeilen, Standort-Spur, eine Spur je Monitor, Zeitachse,
+/// Jetzt-Linie. Zeichnet nur, wenn sich etwas ändert - keine Animation, kein Takt. Wischen verschiebt, Pinch bzw.
+/// ⌘-Scrollen zoomt um den Mauszeiger, Klick wählt, Doppelklick zeigt den ganzen Tag, Pfeiltasten springen.
+final class TimelineCanvasView: NSView {
+    struct Content: Equatable {
+        var rows: [TimelineRow] = []
+        var dayStart: Int64 = 0
+        var dayEnd: Int64 = 0
+        var range: ClosedRange<Int64> = 0...1
+        var selectedBlockId: Int?
+        var selectedEventId: Int?
+        var selectedPlace: Int?
+        var nowMs: Int64?
+    }
+
     static let axisHeight: CGFloat = 28
-    static let laneHeight: CGFloat = 50
-    static let laneGap: CGFloat = 8
-    static let labelWidth: CGFloat = 100
+    static let rowGap: CGFloat = 8
+    static let labelWidth: CGFloat = 112
+
+    static func height(for rows: [TimelineRow]) -> CGFloat {
+        axisHeight + rowGap + rows.reduce(0) { $0 + $1.height + rowGap }
+    }
 
     var content = Content() {
         didSet { if content != oldValue { needsDisplay = true } }
     }
-    var onSelect: ((Block?) -> Void)?
+    var onPick: ((TimelinePick?) -> Void)?
     var onRangeChange: ((ClosedRange<Int64>) -> Void)?
     var onShowWholeDay: (() -> Void)?
     var onStep: ((Int) -> Void)?
-    /// Block unter dem Mauszeiger (leuchtet auf, Fenstertitel als Hinweis).
-    private var hoveredId: Int? {
-        didSet { if hoveredId != oldValue { needsDisplay = true } }
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow,
-                                                                .inVisibleRect], owner: self))
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        let block = block(at: convert(event.locationInWindow, from: nil))
-        hoveredId = block?.id
-        if let block {
-            let title = block.windowTitle.isEmpty ? displayName(block.appName) : block.windowTitle
-            toolTip = "\(title)\n\(displayName(block.appName)) · \(TimelineStore.clock(block.tsStart)) – \(TimelineStore.clock(block.tsEnd))"
-        } else {
-            toolTip = nil
-        }
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        hoveredId = nil
-        toolTip = nil
-    }
-
-    override func keyDown(with event: NSEvent) {
-        switch event.keyCode {
-        case 123: onStep?(-1)        // ←
-        case 124: onStep?(1)         // →
-        default: super.keyDown(with: event)
-        }
+    private var hovered: TimelinePick? {
+        didSet { if hovered != oldValue { needsDisplay = true } }
     }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
-    override var intrinsicContentSize: NSSize {
-        let lanes = CGFloat(max(content.lanes.count, 1))
-        return NSSize(width: NSView.noIntrinsicMetric,
-                      height: Self.axisHeight + lanes * (Self.laneHeight + Self.laneGap) + Self.laneGap)
-    }
 
     // MARK: Geometrie
 
@@ -92,54 +103,90 @@ final class TimelineCanvasView: NSView {
         return r.lowerBound + Int64((x - plotRect.minX) / plotRect.width * span)
     }
 
-    private func laneRect(_ index: Int) -> NSRect {
-        NSRect(x: plotRect.minX, y: Self.axisHeight + Self.laneGap + CGFloat(index) * (Self.laneHeight + Self.laneGap),
-               width: plotRect.width, height: Self.laneHeight)
+    private func rowRects() -> [NSRect] {
+        var y = Self.axisHeight + Self.rowGap
+        return content.rows.map { row in
+            defer { y += row.height + Self.rowGap }
+            return NSRect(x: plotRect.minX, y: y, width: plotRect.width, height: row.height)
+        }
     }
 
-    private func blockRect(_ block: Block, lane: Int) -> NSRect {
-        let lr = laneRect(lane)
-        let x0 = x(for: block.tsStart)
-        let x1 = max(x0 + 3, x(for: block.tsEnd))
-        return NSRect(x: x0, y: lr.minY, width: x1 - x0, height: lr.height)
+    private func span(_ start: Int64, _ end: Int64, in row: NSRect, minWidth: CGFloat = 3) -> NSRect {
+        let x0 = x(for: start)
+        return NSRect(x: x0, y: row.minY, width: max(minWidth, x(for: end) - x0), height: row.height)
     }
 
     // MARK: Zeichnen
 
     override func draw(_ dirtyRect: NSRect) {
         guard content.range.upperBound > content.range.lowerBound else { return }
-        drawAxis()
-        let labelFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
-        let symbol = NSImage(systemSymbolName: "display", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
-        for (index, lane) in content.lanes.enumerated() {
-            let lr = laneRect(index)
-            // Spur: weiche Rinne im Glas, die Blöcke liegen darauf
+        let rects = rowRects()
+        drawAxis(bottom: rects.last?.maxY ?? Self.axisHeight)
+        for (row, rect) in zip(content.rows, rects) {
+            drawLabel(row, in: rect)
             NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            NSBezierPath(roundedRect: lr.insetBy(dx: -5, dy: -3), xRadius: 12, yRadius: 12).fill()
-            if let symbol {
-                let tinted = symbol.copy() as! NSImage
-                tinted.isTemplate = true
-                NSGraphicsContext.saveGraphicsState()
-                NSColor.secondaryLabelColor.set()
-                let r = NSRect(x: 4, y: lr.midY - 9, width: 18, height: 16)
-                tinted.draw(in: r, from: .zero, operation: .sourceOver, fraction: 0.85, respectFlipped: true, hints: nil)
-                NSGraphicsContext.restoreGraphicsState()
-            }
-            let label = "Monitor \(lane.monitorId)" as NSString
-            label.draw(at: NSPoint(x: 26, y: lr.midY - 8),
-                       withAttributes: [.font: labelFont, .foregroundColor: NSColor.secondaryLabelColor])
+            NSBezierPath(roundedRect: rect.insetBy(dx: -5, dy: -3), xRadius: 12, yRadius: 12).fill()
             NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(rect: lr.insetBy(dx: -2, dy: -4)).addClip()
-            for block in lane.blocks where block.tsEnd >= content.range.lowerBound && block.tsStart <= content.range.upperBound {
-                draw(block: block, in: blockRect(block, lane: index))
+            NSBezierPath(rect: rect.insetBy(dx: -4, dy: -6)).addClip()
+            switch row {
+            case .monitor(let lane):
+                for block in lane.blocks where visible(block.tsStart, block.tsEnd) {
+                    let picked = content.selectedBlockId.map { block.id == $0 || block.ids.contains($0) } ?? false
+                    drawPill(span(block.tsStart, block.tsEnd, in: rect), color: NSColor(hex: block.color),
+                             selected: picked, hovered: hovered == .block(block))
+                    drawText(title: block.windowTitle.isEmpty ? displayName(block.appName) : block.windowTitle,
+                             subtitle: displayName(block.appName), color: NSColor(hex: block.textColor),
+                             in: span(block.tsStart, block.tsEnd, in: rect))
+                }
+            case .events(_, let events):
+                for event in events where visible(event.tsStart, event.tsEnd) {
+                    let r = span(event.tsStart, max(event.tsEnd, event.tsStart + 60_000), in: rect, minWidth: 4)
+                    drawPill(r, color: NSColor(hex: event.color), selected: content.selectedEventId == event.id,
+                             hovered: hovered == .event(event))
+                    drawText(title: event.subject, subtitle: nil, color: .white, in: r)
+                }
+            case .places(let segments):
+                for (index, seg) in segments.enumerated() where visible(seg.tsStart, seg.tsEnd) {
+                    let r = span(seg.tsStart, seg.tsEnd, in: rect, minWidth: 2)
+                    drawPill(r, color: NSColor(hex: seg.colorHex), selected: content.selectedPlace == index,
+                             hovered: hovered == .place(index), hatched: seg.kind == "unknown" || seg.fullyInferred)
+                    if !seg.fullyInferred {
+                        for pair in seg.inferred where pair.count == 2 {
+                            hatch(span(max(pair[0], seg.tsStart), min(pair[1], seg.tsEnd), in: r, minWidth: 0))
+                        }
+                    }
+                    drawText(title: placeLabel(seg, width: r.width), subtitle: nil, color: .white, in: r)
+                }
             }
             NSGraphicsContext.restoreGraphicsState()
         }
-        drawNowLine()
+        drawNowLine(bottom: rects.last?.maxY ?? Self.axisHeight)
     }
 
-    private func drawAxis() {
+    private func visible(_ start: Int64, _ end: Int64) -> Bool {
+        end >= content.range.lowerBound && start <= content.range.upperBound
+    }
+
+    private func drawLabel(_ row: TimelineRow, in rect: NSRect) {
+        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        if let symbol = NSImage(systemSymbolName: row.symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .medium)) {
+            symbol.isTemplate = true
+            let tinted = NSImage(size: symbol.size, flipped: false) { r in
+                symbol.draw(in: r)
+                NSColor.secondaryLabelColor.set()
+                r.fill(using: .sourceAtop)
+                return true
+            }
+            let side: CGFloat = 16
+            tinted.draw(in: NSRect(x: 4, y: rect.midY - side / 2, width: side, height: side * symbol.size.height / max(1, symbol.size.width)),
+                        from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        (row.label as NSString).draw(at: NSPoint(x: 26, y: rect.midY - 8),
+                                     withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+    }
+
+    private func drawAxis(bottom: CGFloat) {
         let r = content.range
         let span = r.upperBound - r.lowerBound
         let minute: Int64 = 60_000
@@ -150,13 +197,12 @@ final class TimelineCanvasView: NSView {
         let tz = Int64(TimeZone.current.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(r.lowerBound) / 1000))) * 1000
         var t = ((r.lowerBound + tz) / step + 1) * step - tz
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        let lanesBottom = laneRect(max(content.lanes.count - 1, 0)).maxY
         while t < r.upperBound {
             let px = x(for: t).rounded() + 0.5
             NSColor.separatorColor.withAlphaComponent(0.5).setStroke()
             let line = NSBezierPath()
             line.move(to: NSPoint(x: px, y: Self.axisHeight - 4))
-            line.line(to: NSPoint(x: px, y: lanesBottom + 2))
+            line.line(to: NSPoint(x: px, y: bottom + 2))
             line.lineWidth = 1
             line.setLineDash([2, 3], count: 2, phase: 0)
             line.stroke()
@@ -168,15 +214,11 @@ final class TimelineCanvasView: NSView {
         }
     }
 
-    private func draw(block: Block, in rect: NSRect) {
-        let selected = block.id == content.selectedId || (content.selectedId.map { block.ids.contains($0) } ?? false)
-        let hovered = block.id == hoveredId
-        let base = NSColor(hex: block.color)
+    /// Kapsel mit Verlauf, weichem Glanz und Schatten; gewählt mit Ring in der Akzentfarbe.
+    private func drawPill(_ rect: NSRect, color base: NSColor, selected: Bool, hovered: Bool, hatched: Bool = false) {
         let shape = rect.insetBy(dx: 0.5, dy: hovered || selected ? 0 : 1.5)
-        let radius = min(9, shape.width / 2)
+        let radius = min(9, shape.width / 2, shape.height / 2)
         let path = NSBezierPath(roundedRect: shape, xRadius: radius, yRadius: radius)
-
-        // Schatten gibt Tiefe; beim Überfahren und gewählt etwas kräftiger
         NSGraphicsContext.saveGraphicsState()
         let shadow = NSShadow()
         shadow.shadowColor = NSColor.black.withAlphaComponent(selected || hovered ? 0.45 : 0.28)
@@ -186,59 +228,88 @@ final class TimelineCanvasView: NSView {
         base.setFill()
         path.fill()
         NSGraphicsContext.restoreGraphicsState()
-
-        // Verlauf: oben heller, unten satter - wie Licht von oben
         let top = base.blended(withFraction: hovered ? 0.38 : 0.24, of: .white) ?? base
         let bottom = base.blended(withFraction: 0.12, of: .black) ?? base
         NSGradient(starting: top, ending: bottom)?.draw(in: path, angle: -90)
-
-        // Weicher Glanz im oberen Drittel und feiner Rand
         NSGraphicsContext.saveGraphicsState()
         path.addClip()
         let gloss = NSRect(x: shape.minX, y: shape.minY, width: shape.width, height: shape.height * 0.45)
         NSGradient(starting: NSColor.white.withAlphaComponent(0.22), ending: NSColor.white.withAlphaComponent(0))?
             .draw(in: gloss, angle: -90)
+        if hatched { hatch(shape) }
         NSGraphicsContext.restoreGraphicsState()
         NSColor.white.withAlphaComponent(0.12).setStroke()
         path.lineWidth = 1
         path.stroke()
-
         if selected {
             let ring = NSBezierPath(roundedRect: shape.insetBy(dx: -3, dy: -3), xRadius: radius + 3, yRadius: radius + 3)
             NSColor.controlAccentColor.setStroke()
             ring.lineWidth = 2.5
             ring.stroke()
         }
-        guard shape.width > 40 else { return }
-        let textColor = NSColor(hex: block.textColor)
-        let inner = shape.insetBy(dx: 9, dy: 6)
+    }
+
+    /// Schraffur für erschlossene Abschnitte (keine Messung, nur aus davor und danach geschlossen).
+    private func hatch(_ rect: NSRect) {
+        guard rect.width >= 2 else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: rect).addClip()
+        NSColor.white.withAlphaComponent(0.28).setStroke()
+        let lines = NSBezierPath()
+        var x = rect.minX - rect.height
+        while x < rect.maxX {
+            lines.move(to: NSPoint(x: x, y: rect.maxY))
+            lines.line(to: NSPoint(x: x + rect.height, y: rect.minY))
+            x += 6
+        }
+        lines.lineWidth = 1.5
+        lines.stroke()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private func drawText(title: String, subtitle: String?, color: NSColor, in rect: NSRect) {
+        guard rect.width > 40 else { return }
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
-        let title = block.windowTitle.isEmpty ? displayName(block.appName) : block.windowTitle
-        (title as NSString).draw(with: NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: 16),
+        let small = rect.height < 40
+        let inner = rect.insetBy(dx: 9, dy: small ? 0 : 6)
+        let titleY = small ? rect.midY - 8 : inner.minY
+        (title as NSString).draw(with: NSRect(x: inner.minX, y: titleY, width: inner.width, height: 16),
                                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                                 attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-                                              .foregroundColor: textColor, .paragraphStyle: style])
-        if inner.height > 26 {
-            (displayName(block.appName) as NSString).draw(
-                with: NSRect(x: inner.minX, y: inner.minY + 17, width: inner.width, height: 15),
-                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium),
-                             .foregroundColor: textColor.withAlphaComponent(0.8), .paragraphStyle: style])
+                                 attributes: [.font: NSFont.systemFont(ofSize: small ? 11 : 12, weight: .semibold),
+                                              .foregroundColor: color, .paragraphStyle: style])
+        if let subtitle, inner.height > 26 {
+            (subtitle as NSString).draw(with: NSRect(x: inner.minX, y: inner.minY + 17, width: inner.width, height: 15),
+                                        options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                                        attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                                                     .foregroundColor: color.withAlphaComponent(0.8), .paragraphStyle: style])
         }
     }
 
-    private func drawNowLine() {
-        guard let now = content.nowMs, content.range.contains(now), !content.lanes.isEmpty else { return }
+    /// Beschriftung eines Ortsabschnitts, die in die Breite passt (wie in der Webseite).
+    private func placeLabel(_ seg: LocationSegment, width: CGFloat) -> String {
+        let dur = seg.durationLabel
+        let candidates: [String]
+        switch seg.kind {
+        case "stay": candidates = ["\(seg.span) \(seg.label)", seg.label]
+        case "trip":
+            let icon = seg.modeIcon.isEmpty ? "" : seg.modeIcon + " "
+            candidates = [seg.to.map { "\(icon)\(dur) → \($0)" } ?? "", "\(icon)\(dur)", dur]
+        default: candidates = ["Ort unbekannt", "?"]
+        }
+        let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        return candidates.first { !$0.isEmpty && ($0 as NSString).size(withAttributes: [.font: font]).width + 18 <= width } ?? ""
+    }
+
+    private func drawNowLine(bottom: CGFloat) {
+        guard let now = content.nowMs, content.range.contains(now), !content.rows.isEmpty else { return }
         let px = x(for: now).rounded() + 0.5
-        let bottom = laneRect(content.lanes.count - 1).maxY + 4
         NSColor.systemRed.setStroke()
         let line = NSBezierPath()
         line.move(to: NSPoint(x: px, y: Self.axisHeight - 2))
-        line.line(to: NSPoint(x: px, y: bottom))
+        line.line(to: NSPoint(x: px, y: bottom + 4))
         line.lineWidth = 2
         line.stroke()
-        // Etikett "Jetzt 14:23" als kleine rote Kapsel über der Achse
         let text = "Jetzt \(TimelineStore.clock(now))" as NSString
         let font = NSFont.systemFont(ofSize: 10.5, weight: .bold)
         let size = text.size(withAttributes: [.font: font])
@@ -250,21 +321,76 @@ final class TimelineCanvasView: NSView {
 
     // MARK: Bedienung
 
-    private func block(at point: NSPoint) -> Block? {
-        for (index, lane) in content.lanes.enumerated() where laneRect(index).insetBy(dx: 0, dy: -2).contains(point) {
-            return lane.blocks.last { blockRect($0, lane: index).insetBy(dx: -2, dy: 0).contains(point) }
+    private func pick(at point: NSPoint) -> TimelinePick? {
+        for (row, rect) in zip(content.rows, rowRects()) where rect.insetBy(dx: 0, dy: -3).contains(point) {
+            switch row {
+            case .monitor(let lane):
+                return lane.blocks.last { span($0.tsStart, $0.tsEnd, in: rect).insetBy(dx: -2, dy: 0).contains(point) }
+                    .map { .block($0) }
+            case .events(_, let events):
+                return events.last {
+                    span($0.tsStart, max($0.tsEnd, $0.tsStart + 60_000), in: rect, minWidth: 4).insetBy(dx: -2, dy: 0).contains(point)
+                }.map { .event($0) }
+            case .places(let segments):
+                return segments.indices.last { span(segments[$0].tsStart, segments[$0].tsEnd, in: rect, minWidth: 2).contains(point) }
+                    .map { .place($0) }
+            }
         }
         return nil
     }
 
+    private func tooltip(for pick: TimelinePick) -> String {
+        switch pick {
+        case .block(let b):
+            let title = b.windowTitle.isEmpty ? displayName(b.appName) : b.windowTitle
+            return "\(title)\n\(displayName(b.appName)) · \(TimelineStore.clock(b.tsStart)) – \(TimelineStore.clock(b.tsEnd))"
+        case .event(let e):
+            var lines = ["\(e.sourceLabel)\(e.categoryLabel.map { $0.isEmpty ? "" : " · \($0)" } ?? "")", e.subject,
+                         "\(e.startLabel)–\(e.endLabel) · \(e.durationLabel)"]
+            if let location = e.location, !location.isEmpty { lines.append("Ort: \(location)") }
+            return lines.joined(separator: "\n")
+        case .place(let i):
+            guard case .places(let segs)? = content.rows.first(where: { if case .places = $0 { return true }; return false }),
+                  segs.indices.contains(i) else { return "" }
+            let s = segs[i]
+            let title = s.kind == "trip" ? "\(s.label)\(s.route.map { " \($0)" } ?? "")" : s.kind == "stay" ? s.label : "Ort unbekannt"
+            return "\(title)\n\(s.span) · \(s.durationLabel)"
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow,
+                                                                .inVisibleRect], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let found = pick(at: convert(event.locationInWindow, from: nil))
+        hovered = found
+        toolTip = found.map(tooltip(for:))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovered = nil
+        toolTip = nil
+    }
+
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)     // danach steuern die Pfeiltasten die Auswahl
-        let point = convert(event.locationInWindow, from: nil)
         if event.clickCount == 2 {
             onShowWholeDay?()
             return
         }
-        onSelect?(block(at: point))
+        onPick?(pick(at: convert(event.locationInWindow, from: nil)))
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 123: onStep?(-1)        // ←
+        case 124: onStep?(1)         // →
+        default: super.keyDown(with: event)
+        }
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -272,11 +398,14 @@ final class TimelineCanvasView: NSView {
             zoom(by: exp(-event.scrollingDeltaY / 120), around: convert(event.locationInWindow, from: nil).x)
             return
         }
-        // Wischen verschiebt - waagerecht wie senkrecht (die Spuren passen ohnehin aufs Fenster)
-        let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
+        // Waagerechtes Wischen verschiebt; senkrechtes gehört der umgebenden Liste (nach unten scrollen)
+        guard abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else {
+            nextResponder?.scrollWheel(with: event)
+            return
+        }
         let r = content.range
         let msPerPx = CGFloat(r.upperBound - r.lowerBound) / plotRect.width
-        let shift = Int64(-delta * msPerPx * (event.hasPreciseScrollingDeltas ? 1 : 8))
+        let shift = Int64(-event.scrollingDeltaX * msPerPx * (event.hasPreciseScrollingDeltas ? 1 : 8))
         setRange((r.lowerBound + shift)...(r.upperBound + shift))
     }
 
@@ -308,7 +437,7 @@ final class TimelineCanvasView: NSView {
 /// SwiftUI-Hülle der Zeichenfläche.
 struct TimelineCanvas: NSViewRepresentable {
     var content: TimelineCanvasView.Content
-    var onSelect: (Block?) -> Void
+    var onPick: (TimelinePick?) -> Void
     var onRangeChange: (ClosedRange<Int64>) -> Void
     var onShowWholeDay: () -> Void
     var onStep: (Int) -> Void
@@ -320,12 +449,10 @@ struct TimelineCanvas: NSViewRepresentable {
     }
 
     func updateNSView(_ view: TimelineCanvasView, context: Context) {
-        view.onSelect = onSelect
+        view.onPick = onPick
         view.onRangeChange = onRangeChange
         view.onShowWholeDay = onShowWholeDay
         view.onStep = onStep
-        let lanesChanged = view.content.lanes.count != content.lanes.count
         view.content = content
-        if lanesChanged { view.invalidateIntrinsicContentSize() }
     }
 }

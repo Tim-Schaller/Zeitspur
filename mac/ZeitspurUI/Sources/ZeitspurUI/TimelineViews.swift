@@ -80,28 +80,34 @@ struct TimelineContentView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             DayBackdrop(colors: store.usageByApp.prefix(4).map(\.color))
-            if let day = store.day, day.totalEntries > 0, let range = store.visibleRange {
+            if let day = store.day, store.hasContent, let range = store.visibleRange {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 16) {
                         StatTiles(day: day, appCount: store.usageByApp.count)
                         GlassCard(title: "Zeitstrahl", systemImage: "calendar.day.timeline.left") {
+                            let rows = store.rows
                             TimelineCanvas(
-                                content: .init(lanes: day.lanes, dayStart: day.startMs, dayEnd: day.endMs, range: range,
-                                               selectedId: store.selectedBlock?.id ?? store.entry?.id, nowMs: store.nowMs),
-                                onSelect: { store.select(block: $0); if $0 != nil { store.requestInspector() } },
+                                content: .init(rows: rows, dayStart: day.startMs, dayEnd: day.endMs, range: range,
+                                               selectedBlockId: store.selectedBlock?.id
+                                                   ?? (store.selectedEvent == nil && store.selectedPlace == nil ? store.entry?.id : nil),
+                                               selectedEventId: store.selectedEvent?.id, selectedPlace: store.selectedPlace,
+                                               nowMs: store.nowMs),
+                                onPick: { store.pick($0) },
                                 onRangeChange: { store.visibleRange = $0 },
                                 onShowWholeDay: { store.visibleRange = store.defaultRange(for: day) },
                                 onStep: { store.selectNeighbor($0) })
-                            .frame(height: canvasHeight(lanes: day.lanes.count))
+                            .frame(height: TimelineCanvasView.height(for: rows))
                         } accessory: {
                             zoomControls
                         }
-                        HStack(alignment: .top, spacing: 16) {
-                            GlassCard(title: "Tagesverlauf", systemImage: "chart.bar.fill") {
-                                HourlyChart(slices: store.hourly)
-                            }
-                            GlassCard(title: "Meistbenutzt", systemImage: "star.fill") {
-                                TopApps(usage: store.usageByApp)
+                        if !store.usageByApp.isEmpty {
+                            HStack(alignment: .top, spacing: 16) {
+                                GlassCard(title: "Tagesverlauf", systemImage: "chart.bar.fill") {
+                                    HourlyChart(slices: store.hourly)
+                                }
+                                GlassCard(title: "Meistbenutzt", systemImage: "star.fill") {
+                                    TopApps(usage: store.usageByApp)
+                                }
                             }
                         }
                     }
@@ -121,11 +127,6 @@ struct TimelineContentView: View {
             overlayBar
                 .padding(16)
         }
-    }
-
-    private func canvasHeight(lanes: Int) -> CGFloat {
-        TimelineCanvasView.axisHeight + CGFloat(max(lanes, 1)) * (TimelineCanvasView.laneHeight + TimelineCanvasView.laneGap)
-            + TimelineCanvasView.laneGap
     }
 
     /// Schwebende Leiste unten: Hinweise und Zoom - echtes Liquid Glass über dem Inhalt.
@@ -255,7 +256,11 @@ struct EntryInspector: View {
     @State private var confirmDelete = false
 
     var body: some View {
-        if let entry = store.entry {
+        if let event = store.selectedEvent {
+            EventDetail(event: event, topInset: store.titlebarHeight)
+        } else if let segment = store.selectedSegment {
+            PlaceDetail(store: store, segment: segment)
+        } else if let entry = store.entry {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     screenshot(entry)

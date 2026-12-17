@@ -85,6 +85,19 @@ def _patch() -> None:
         macwebview.patch_pywebview = lambda: None
 
 
+def _seed_demo_events(app, days: int) -> None:
+    """Erfundene Termine, Gespräche, Mails und Ortsdaten (tools/demo_ui.py) für die Ereignis- und Orte-Spuren."""
+    from datetime import date, timedelta
+
+    from tools.demo_ui import KNOWN_PLACES, _ms, demo_events
+
+    app.cfg.known_places = list(KNOWN_PLACES)     # nur im Arbeitsspeicher: "Büro", "Zuhause"
+    for offset in range(days):
+        day = date.today() - timedelta(days=offset)
+        for source, rows in demo_events(day).items():
+            app.storage.replace_events(source, _ms(day, 0, 0), _ms(day + timedelta(days=1), 0, 0), rows)
+
+
 def _seed_demo(days: int) -> None:
     """Erfundene Einträge (tools/seed_demo_db.py) gleich nach dem Öffnen der Datenbank - statt echter Aufnahmen."""
     import random
@@ -100,6 +113,7 @@ def _seed_demo(days: int) -> None:
         if ok:
             random.seed(4711)
             seed(self.storage, days)
+            _seed_demo_events(self, days)
         return ok
 
     App.open_storage = open_storage

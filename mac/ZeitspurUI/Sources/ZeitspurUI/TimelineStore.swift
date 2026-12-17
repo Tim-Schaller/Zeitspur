@@ -13,6 +13,8 @@ final class TimelineStore {
     var dayKey: String = TimelineStore.isoDay(Date())
     var days: [String] = []
     var selectedBlock: Block?
+    var selectedEvent: DayEvent?
+    var selectedPlace: Int?
     var entry: Entry?
     var image: NSImage?
     /// Zählt Wünsche, den Inspector aufzuklappen (Klick auf einen Block, Suchtreffer).
@@ -73,9 +75,11 @@ final class TimelineStore {
             if !keepView || previous?.date != loaded.date {
                 visibleRange = defaultRange(for: loaded)
             }
+            if let place = selectedPlace, !loaded.locationStrip.indices.contains(place) { selectedPlace = nil }
+            if let event = selectedEvent { selectedEvent = loaded.events.first { $0.id == event.id } }
             if let selected = selectedBlock {
                 selectedBlock = loaded.lanes.flatMap(\.blocks).first { $0.ids.contains(selected.id) } ?? selected
-            } else if entry == nil, let latest = allBlocks.last {
+            } else if entry == nil, selectedEvent == nil, selectedPlace == nil, let latest = allBlocks.last {
                 select(block: latest)       // wie Mail: gleich das Neueste zeigen
             }
             errorMessage = nil
@@ -87,7 +91,9 @@ final class TimelineStore {
     /// Belegter Teil des Tages mit etwas Rand, mindestens eine halbe Stunde - leerer Tag: 8 bis 18 Uhr.
     func defaultRange(for day: Day) -> ClosedRange<Int64> {
         let hour: Int64 = 3_600_000
-        guard let first = day.firstMs, let last = day.lastMs else {
+        let starts = [day.firstMs].compactMap { $0 } + day.events.map(\.tsStart)
+        let ends = [day.lastMs].compactMap { $0 } + day.events.map(\.tsEnd)
+        guard let first = starts.min(), let last = ends.max() else {
             return (day.startMs + 8 * hour)...(day.startMs + 18 * hour)
         }
         let pad = max(5 * 60_000, (last - first) / 20)
@@ -127,6 +133,8 @@ final class TimelineStore {
         guard key != dayKey else { return }
         dayKey = key
         selectedBlock = nil
+        selectedEvent = nil
+        selectedPlace = nil
         entry = nil
         image = nil
         Task { await loadDay() }
@@ -156,6 +164,68 @@ final class TimelineStore {
         showEntry(id: block.ids.last ?? block.id)
     }
 
+    /// Zeilen des Zeitstrahls: Ereignis-Zeilen und Orte in der Reihenfolge der Plugins (plugins.LANES), weitere
+    /// alphabetisch dahinter - darunter je Monitor eine Spur.
+    var rows: [TimelineRow] {
+        guard let day else { return [] }
+        let order = state?.laneOrder ?? ["Termine", "Orte"]
+        func rank(_ name: String) -> Int { (order.firstIndex(of: name) ?? 98) + 1 }
+        var names = Set(day.events.map(\.laneName))
+        if !day.locationStrip.isEmpty { names.insert("Orte") }
+        var result: [TimelineRow] = names.sorted { (rank($0), $0) < (rank($1), $1) }.compactMap { name in
+            if name == "Orte", !day.locationStrip.isEmpty { return .places(day.locationStrip) }
+            let events = day.events.filter { $0.laneName == name }
+            return events.isEmpty ? nil : .events(name: name, events: events)
+        }
+        result += day.lanes.map { .monitor($0) }
+        return result
+    }
+
+    var hasContent: Bool {
+        guard let day else { return false }
+        return day.totalEntries > 0 || !day.events.isEmpty || !day.locationStrip.isEmpty
+    }
+
+    /// Klick in den Zeitstrahl: Block, Termin oder Ort - der Inspector zeigt jeweils das Passende.
+    func pick(_ picked: TimelinePick?) {
+        switch picked {
+        case .block(let block)?:
+            selectedEvent = nil
+            selectedPlace = nil
+            select(block: block)
+        case .event(let event)?:
+            selectedBlock = nil
+            selectedPlace = nil
+            selectedEvent = event
+        case .place(let index)?:
+            selectedBlock = nil
+            selectedEvent = nil
+            selectedPlace = index
+        case nil:
+            selectedEvent = nil
+            selectedPlace = nil
+            select(block: nil)
+        }
+        if picked != nil { requestInspector() }
+    }
+
+    var selectedSegment: LocationSegment? {
+        guard let index = selectedPlace, let strip = day?.locationStrip, strip.indices.contains(index) else { return nil }
+        return strip[index]
+    }
+
+    /// Ort benennen oder umbenennen (Bridge name_place) - gilt sofort, auch rückwirkend.
+    func namePlace(_ name: String, segment: LocationSegment) async -> String? {
+        do {
+            try await backend.send("name_place", [name, segment.lat ?? NSNull(), segment.lon ?? NSNull(),
+                                                   segment.name ?? NSNull(), segment.ssid ?? NSNull()])
+            await loadDay(keepView: true)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     /// Alle Blöcke des Tages zeitlich sortiert (über alle Monitore).
     var allBlocks: [Block] {
         (day?.lanes.flatMap(\.blocks) ?? []).sorted { ($0.tsStart, $0.id) < ($1.tsStart, $1.id) }
@@ -168,7 +238,7 @@ final class TimelineStore {
         let current = selectedBlock.flatMap { sel in blocks.firstIndex { $0.id == sel.id } }
         let index = current.map { min(max($0 + step, 0), blocks.count - 1) } ?? (step > 0 ? 0 : blocks.count - 1)
         let block = blocks[index]
-        select(block: block)
+        pick(.block(block))
         if let r = visibleRange, !(r.contains(block.tsStart) && r.contains(block.tsEnd)) {
             let span = r.upperBound - r.lowerBound
             let mid = (block.tsStart + block.tsEnd) / 2

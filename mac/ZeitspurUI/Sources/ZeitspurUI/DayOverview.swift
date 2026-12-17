@@ -25,7 +25,7 @@ struct DayBackdrop: View {
                 }
             }
             .blur(radius: 90)
-            .opacity(0.32)
+            .opacity(0.24)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)

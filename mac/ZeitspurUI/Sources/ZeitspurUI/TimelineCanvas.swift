@@ -8,8 +8,8 @@ enum TimelineRow: Equatable {
     case monitor(Lane)
 
     var height: CGFloat {
-        if case .monitor = self { return 50 }
-        return 30
+        if case .monitor = self { return 42 }
+        return 24
     }
 
     var label: String {
@@ -64,7 +64,7 @@ final class TimelineCanvasView: NSView {
     }
 
     static let axisHeight: CGFloat = 28
-    static let rowGap: CGFloat = 8
+    static let rowGap: CGFloat = 6
     static let labelWidth: CGFloat = 112
 
     static func height(for rows: [TimelineRow]) -> CGFloat {
@@ -124,26 +124,25 @@ final class TimelineCanvasView: NSView {
         drawAxis(bottom: rects.last?.maxY ?? Self.axisHeight)
         for (row, rect) in zip(content.rows, rects) {
             drawLabel(row, in: rect)
-            NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            NSBezierPath(roundedRect: rect.insetBy(dx: -5, dy: -3), xRadius: 12, yRadius: 12).fill()
+            NSColor.labelColor.withAlphaComponent(0.045).setFill()
+            NSBezierPath(roundedRect: rect.insetBy(dx: -4, dy: -2), xRadius: 8, yRadius: 8).fill()
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(rect: rect.insetBy(dx: -4, dy: -6)).addClip()
             switch row {
             case .monitor(let lane):
                 for block in lane.blocks where visible(block.tsStart, block.tsEnd) {
                     let picked = content.selectedBlockId.map { block.id == $0 || block.ids.contains($0) } ?? false
-                    drawPill(span(block.tsStart, block.tsEnd, in: rect), color: NSColor(hex: block.color),
-                             selected: picked, hovered: hovered == .block(block))
+                    let r = span(block.tsStart, block.tsEnd, in: rect)
+                    drawPill(r, color: NSColor(hex: block.color), selected: picked, hovered: hovered == .block(block))
                     drawText(title: block.windowTitle.isEmpty ? displayName(block.appName) : block.windowTitle,
-                             subtitle: displayName(block.appName), color: NSColor(hex: block.textColor),
-                             in: span(block.tsStart, block.tsEnd, in: rect))
+                             subtitle: displayName(block.appName), selected: picked, in: r)
                 }
             case .events(_, let events):
                 for event in events where visible(event.tsStart, event.tsEnd) {
                     let r = span(event.tsStart, max(event.tsEnd, event.tsStart + 60_000), in: rect, minWidth: 4)
                     drawPill(r, color: NSColor(hex: event.color), selected: content.selectedEventId == event.id,
                              hovered: hovered == .event(event))
-                    drawText(title: event.subject, subtitle: nil, color: .white, in: r)
+                    drawText(title: event.subject, subtitle: nil, selected: content.selectedEventId == event.id, in: r)
                 }
             case .places(let segments):
                 for (index, seg) in segments.enumerated() where visible(seg.tsStart, seg.tsEnd) {
@@ -155,7 +154,7 @@ final class TimelineCanvasView: NSView {
                             hatch(span(max(pair[0], seg.tsStart), min(pair[1], seg.tsEnd), in: r, minWidth: 0))
                         }
                     }
-                    drawText(title: placeLabel(seg, width: r.width), subtitle: nil, color: .white, in: r)
+                    drawText(title: placeLabel(seg, width: r.width), subtitle: nil, selected: content.selectedPlace == index, in: r)
                 }
             }
             NSGraphicsContext.restoreGraphicsState()
@@ -214,38 +213,32 @@ final class TimelineCanvasView: NSView {
         }
     }
 
-    /// Kapsel mit Verlauf, weichem Glanz und Schatten; gewählt mit Ring in der Akzentfarbe.
+    /// Ein Element wie ein Termin im Kalender von macOS: flache, durchscheinende Fläche in der Farbe, links ein
+    /// schmaler Farbstreifen. Gewählt: satt gefüllt. Kein Verlauf, kein Glanz, kein Schatten.
     private func drawPill(_ rect: NSRect, color base: NSColor, selected: Bool, hovered: Bool, hatched: Bool = false) {
-        let shape = rect.insetBy(dx: 0.5, dy: hovered || selected ? 0 : 1.5)
-        let radius = min(9, shape.width / 2, shape.height / 2)
+        let shape = rect.insetBy(dx: 0.5, dy: 0)
+        let radius = min(6, shape.width / 2)
         let path = NSBezierPath(roundedRect: shape, xRadius: radius, yRadius: radius)
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(selected || hovered ? 0.45 : 0.28)
-        shadow.shadowBlurRadius = selected || hovered ? 7 : 3
-        shadow.shadowOffset = NSSize(width: 0, height: -1.5)
-        shadow.set()
-        base.setFill()
-        path.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        let top = base.blended(withFraction: hovered ? 0.38 : 0.24, of: .white) ?? base
-        let bottom = base.blended(withFraction: 0.12, of: .black) ?? base
-        NSGradient(starting: top, ending: bottom)?.draw(in: path, angle: -90)
-        NSGraphicsContext.saveGraphicsState()
-        path.addClip()
-        let gloss = NSRect(x: shape.minX, y: shape.minY, width: shape.width, height: shape.height * 0.45)
-        NSGradient(starting: NSColor.white.withAlphaComponent(0.22), ending: NSColor.white.withAlphaComponent(0))?
-            .draw(in: gloss, angle: -90)
-        if hatched { hatch(shape) }
-        NSGraphicsContext.restoreGraphicsState()
-        NSColor.white.withAlphaComponent(0.12).setStroke()
-        path.lineWidth = 1
-        path.stroke()
         if selected {
-            let ring = NSBezierPath(roundedRect: shape.insetBy(dx: -3, dy: -3), xRadius: radius + 3, yRadius: radius + 3)
-            NSColor.controlAccentColor.setStroke()
-            ring.lineWidth = 2.5
-            ring.stroke()
+            base.setFill()
+            path.fill()
+        } else if shape.width < 7 {
+            base.withAlphaComponent(hovered ? 1 : 0.9).setFill()   // schmal: nur die Farbe, ein Streifen trägt nichts
+            path.fill()
+        } else {
+            base.withAlphaComponent(hovered ? 0.58 : 0.42).setFill()
+            path.fill()
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            base.setFill()
+            NSRect(x: shape.minX, y: shape.minY, width: 3, height: shape.height).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        if hatched {
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            hatch(shape)
+            NSGraphicsContext.restoreGraphicsState()
         }
     }
 
@@ -254,7 +247,7 @@ final class TimelineCanvasView: NSView {
         guard rect.width >= 2 else { return }
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: rect).addClip()
-        NSColor.white.withAlphaComponent(0.28).setStroke()
+        NSColor.white.withAlphaComponent(0.18).setStroke()
         let lines = NSBezierPath()
         var x = rect.minX - rect.height
         while x < rect.maxX {
@@ -262,27 +255,30 @@ final class TimelineCanvasView: NSView {
             lines.line(to: NSPoint(x: x + rect.height, y: rect.minY))
             x += 6
         }
-        lines.lineWidth = 1.5
+        lines.lineWidth = 1
         lines.stroke()
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    private func drawText(title: String, subtitle: String?, color: NSColor, in rect: NSRect) {
+    private func drawText(title: String, subtitle: String?, selected: Bool, in rect: NSRect) {
         guard rect.width > 40 else { return }
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
-        let small = rect.height < 40
-        let inner = rect.insetBy(dx: 9, dy: small ? 0 : 6)
-        let titleY = small ? rect.midY - 8 : inner.minY
+        let small = rect.height < 32
+        let inner = NSRect(x: rect.minX + 9, y: rect.minY + (small ? 0 : 5), width: rect.width - 14,
+                           height: rect.height - (small ? 0 : 10))
+        let primary: NSColor = selected ? .white : .labelColor
+        let secondary: NSColor = selected ? NSColor.white.withAlphaComponent(0.8) : .secondaryLabelColor
+        let titleY = small ? rect.midY - 7.5 : inner.minY
         (title as NSString).draw(with: NSRect(x: inner.minX, y: titleY, width: inner.width, height: 16),
                                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                                 attributes: [.font: NSFont.systemFont(ofSize: small ? 11 : 12, weight: .semibold),
-                                              .foregroundColor: color, .paragraphStyle: style])
+                                 attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                                              .foregroundColor: primary, .paragraphStyle: style])
         if let subtitle, inner.height > 26 {
-            (subtitle as NSString).draw(with: NSRect(x: inner.minX, y: inner.minY + 17, width: inner.width, height: 15),
+            (subtitle as NSString).draw(with: NSRect(x: inner.minX, y: inner.minY + 15, width: inner.width, height: 15),
                                         options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                                        attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium),
-                                                     .foregroundColor: color.withAlphaComponent(0.8), .paragraphStyle: style])
+                                        attributes: [.font: NSFont.systemFont(ofSize: 11),
+                                                     .foregroundColor: secondary, .paragraphStyle: style])
         }
     }
 

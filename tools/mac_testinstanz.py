@@ -25,14 +25,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _prepare(folder: Path) -> None:
+def _prepare(folder: Path, first_run: bool = False) -> None:
     data, home = folder / "daten", folder / "home"
     data.mkdir(parents=True, exist_ok=True)
     home.mkdir(parents=True, exist_ok=True)
     for f in glob.glob(str(data / "zeitspur.db*")) + glob.glob(str(data / "key.bin")):
         os.remove(f)
     cfg = data / "config.yaml"
-    if not cfg.exists():   # sonst käme die Ersteinrichtung
+    if first_run:
+        cfg.unlink(missing_ok=True)   # ohne Konfiguration beginnt die Ersteinrichtung
+    elif not cfg.exists():   # sonst käme die Ersteinrichtung
         cfg.write_text(f"db_path: {data / 'zeitspur.db'}\n", encoding="utf-8")
     os.environ["HOME"] = str(home)
     os.environ["ZEITSPUR_DATA_DIR"] = str(data)
@@ -126,8 +128,9 @@ def main() -> int:
     parser.add_argument("--demo", type=int, metavar="TAGE", default=0,
                         help="erfundene Einträge für so viele Tage (bis heute) statt echter Aufnahmen")
     parser.add_argument("--oeffnen", choices=["einstellungen", "plugins"], help="nach dem Start zusätzlich dieses Fenster öffnen")
+    parser.add_argument("--ersteinrichtung", action="store_true", help="ohne Konfiguration starten (Assistent)")
     args, rest = parser.parse_known_args()
-    _prepare(args.ordner)
+    _prepare(args.ordner, first_run=args.ersteinrichtung)
     _patch()
     if args.demo:
         sys.path.insert(0, str(ROOT))

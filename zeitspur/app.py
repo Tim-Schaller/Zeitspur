@@ -117,7 +117,9 @@ class App:
                 if show:
                     self.show_window()   # Bibliothek fehlt oder lädt nicht: wie bisher die Webseite
                 return
-            if show:
+            if self.first_run:
+                macnative.show_setup()
+            elif show:
                 self.show_window()
 
         AppHelper.callAfter(load)
@@ -195,9 +197,12 @@ class App:
         in show() hat restore() mitverschluckt und ein minimiertes Fenster blieb unten.
         Mac: mit nativer Oberflaeche erscheint deren Fenster - die Webseite nur mit web=True (Einstellungen).
         """
-        if not web and App._native_active(self):
+        if not web and getattr(self, "native", None) is not None:
             from . import macnative
 
+            if getattr(self, "first_run", False):
+                macnative.show_setup()        # Mac: erst die Ersteinrichtung
+                return
             self._visible = True
             macnative.show()
             return
@@ -281,6 +286,8 @@ class App:
             self._start_thread(self._ipc_loop, "ipc")
             if self.first_run:
                 log.info("Ersteinrichtung: warte auf Eingaben im Fenster")
+                if self.native_requested is not None:
+                    self.start_native_ui(True)
                 return
             if self.open_storage():
                 self.start_workers()

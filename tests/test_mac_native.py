@@ -119,6 +119,11 @@ def test_app_zeigt_das_native_fenster_statt_der_webseite(monkeypatch):
     host._visible = True
     host.hide_window(web_only=True)                # Einstellungen zu - der Zeitstrahl bleibt offen
     assert hidden == [1] and host._visible is True and host.window.calls[-1] == "hide"
-    host.first_run = True                          # Ersteinrichtung läuft noch über die Webseite
+    setups = []
+    monkeypatch.setattr(macnative, "show_setup", lambda: setups.append(1))
+    host.first_run = True                          # Ersteinrichtung: der native Assistent, nicht der Zeitstrahl
     host.show_window()
-    assert shown == [1] and host.window.calls[-1] == "restore"
+    assert setups == [1] and shown == [1]
+    host.native = None                             # ohne Bibliothek: wie bisher die Webseite
+    host.show_window()
+    assert host.window.calls[-1] == "restore" and setups == [1]

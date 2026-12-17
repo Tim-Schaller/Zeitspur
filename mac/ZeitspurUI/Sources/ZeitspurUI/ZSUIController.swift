@@ -15,6 +15,7 @@ public final class ZSUIController: NSObject {
     private var controller: MainWindowController?
     private var settings: SettingsWindowController?
     private var pluginsWindow: PluginsWindowController?
+    private var setup: SetupWindowController?
     private var refreshTask: Task<Void, Never>?
 
     /// Python übergibt das Objekt mit `callJSON:args:`.
@@ -59,6 +60,18 @@ public final class ZSUIController: NSObject {
         if settings == nil { settings = SettingsWindowController(backend: backend) }
         NSApp.setActivationPolicy(.regular)
         settings?.present()
+    }
+
+    /// Ersteinrichtung (nativ). Danach erscheint der Zeitstrahl.
+    @objc public func showSetup() {
+        guard let backend else { return }
+        if setup == nil {
+            setup = SetupWindowController(backend: backend) { [weak self] in
+                self?.setup = nil
+                self?.showTimeline()
+            }
+        }
+        setup?.present()
     }
 
     /// Plugin-Fenster (nativ).

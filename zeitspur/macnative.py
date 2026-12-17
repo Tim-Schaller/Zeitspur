@@ -143,6 +143,12 @@ def show() -> None:
         _on_main(_controller.showTimeline)
 
 
+def show_setup() -> None:
+    """Nativer Assistent der Ersteinrichtung."""
+    if _controller is not None:
+        _on_main(_controller.showSetup)
+
+
 def show_settings() -> None:
     """Natives Einstellungsfenster (Menüleiste, ⌘,)."""
     if _controller is not None:

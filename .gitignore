@@ -27,3 +27,6 @@ config.yaml
 # Registry-Sicherungen und -Exporte enthalten Einstellungen dieses PCs
 *.reg
 assets/*.icns
+# Swift-Bauordner der nativen Mac-Oberfläche
+mac/ZeitspurUI/.build/
+mac/ZeitspurUI/.swiftpm/

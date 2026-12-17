@@ -89,8 +89,45 @@ class App:
         """pywebview-closing-Handler: False = Schliessen abbrechen (nur verstecken)."""
         if self.quitting:
             return True
-        self.hide_window()
+        if self._native_active():
+            self.hide_window(web_only=True)   # Mac: nur die Webseite (Einstellungen) zu, der Zeitstrahl bleibt
+        else:
+            self.hide_window()
         return False
+
+    # Mac: native Oberfläche (macnative) statt Webseite - sobald die Ersteinrichtung erledigt ist
+    native = None
+
+    def _native_active(self) -> bool:
+        # getattr: Tests leihen sich show_window/hide_window für schlanke Ersatzobjekte ohne diese Felder
+        return getattr(self, "native", None) is not None and not getattr(self, "first_run", False)
+
+    # service_main setzt es am Mac, wenn die native Oberfläche benutzt werden soll: True = gleich zeigen
+    native_requested: bool | None = None
+
+    def start_native_ui(self, show: bool) -> None:
+        """Lädt die native Oberfläche im Hauptthread (SwiftUI/AppKit) und zeigt sie bei Bedarf."""
+        from PyObjCTools import AppHelper
+
+        def load() -> None:
+            from . import macnative
+
+            self.native = macnative.load(self)
+            if self.native is None:
+                if show:
+                    self.show_window()   # Bibliothek fehlt oder lädt nicht: wie bisher die Webseite
+                return
+            if show:
+                self.show_window()
+
+        AppHelper.callAfter(load)
+
+    def open_web_page(self, page: str) -> None:
+        """Mac, Übergang: Einstellungen und Plugins zeigt noch die Webseite (page: "settings" oder "plugins")."""
+        import json
+
+        self.show_window(web=True)
+        self._run_js(f"window.zeitspur && window.zeitspur.open && window.zeitspur.open({json.dumps(page)})")
 
     def on_loaded(self) -> None:
         if not self.window_loaded.is_set():
@@ -142,12 +179,19 @@ class App:
             splash.close()
         return True
 
-    def show_window(self) -> None:
+    def show_window(self, web: bool = False) -> None:
         """Holt das Fenster zurueck - egal ob es versteckt (Tray) oder minimiert ist.
 
         show() und restore() werden einzeln abgesichert: frueher lagen beide in einem try, ein Fehler
         in show() hat restore() mitverschluckt und ein minimiertes Fenster blieb unten.
+        Mac: mit nativer Oberflaeche erscheint deren Fenster - die Webseite nur mit web=True (Einstellungen).
         """
+        if not web and App._native_active(self):
+            from . import macnative
+
+            self._visible = True
+            macnative.show()
+            return
         if self.window is None:
             return
         if sys.platform == "darwin":
@@ -172,16 +216,22 @@ class App:
         self._visible = True
         self._run_js("window.zeitspur && window.zeitspur.onShown()")
 
-    def hide_window(self) -> None:
+    def hide_window(self, web_only: bool = False) -> None:
+        """web_only (Mac, native Oberfläche): nur die Webseite schließen - Zeitstrahl und Dock bleiben."""
+        if not web_only and App._native_active(self):
+            from . import macnative
+
+            macnative.hide()
         if self.window is None:
             return
-        self._visible = False
+        if not web_only:
+            self._visible = False
         try:
             self.window.hide()
             self._run_js("window.zeitspur && window.zeitspur.onHidden()")
         except Exception:
             log.debug("Fenster konnte nicht versteckt werden", exc_info=True)
-        if sys.platform == "darwin":
+        if sys.platform == "darwin" and not web_only:
             from .macmenubar import set_dock_visible
 
             set_dock_visible(False)
@@ -227,6 +277,8 @@ class App:
                 self.start_workers()
                 self.ready.set()
                 self._run_js("window.zeitspur && window.zeitspur.refresh()")
+                if self.native_requested is not None:
+                    self.start_native_ui(self.native_requested)
             else:
                 self.request_quit()
         except Exception:
@@ -850,6 +902,10 @@ class App:
     def _on_capture_state(self, state: CaptureState, detail: str) -> None:
         if self.tray is not None:
             self.tray.update_state(state, detail)
+        if self.native is not None:
+            from . import macnative
+
+            macnative.state_changed()
         if state in (CaptureState.NO_DISK, CaptureState.ERROR):
             now = time.monotonic()
             if now - self._last_notice.get(state.value, 0) > 1800:

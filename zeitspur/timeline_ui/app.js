@@ -322,6 +322,8 @@
     onShown() { state.visible = true; refresh(); },
     onHidden() { state.visible = false; },
     refresh,
+    // Nur am Mac (macnative): Der Zeitstrahl ist dort nativ, Einstellungen und Plugins zeigt vorerst noch diese Seite
+    open(page) { state.visible = true; if (page === "plugins") showPlugins(); else showSetup("settings"); },
   };
 
   // ------------------------------------------------------------------ Tag laden

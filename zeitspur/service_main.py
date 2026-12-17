@@ -190,6 +190,15 @@ def _run(args: argparse.Namespace) -> int:
             # Programmkennung für die Kartenkacheln setzt WKWebView direkt (OpenStreetMap, siehe oben)
             start_kwargs = {"user_agent": "Zeitspur/" + __version__, "localization": MAC_MENU_TEXTS}
         app = App(cfg, data_dir, first_run=first_run, autostart=args.autostart)
+        if sys.platform == "darwin" and not first_run and not os.environ.get("ZEITSPUR_WEB_UI"):
+            from . import macnative
+
+            if macnative.available():
+                # Native Oberfläche (SwiftUI): erscheint, sobald die Datenbank offen ist (App.bootstrap). Die
+                # Webseite bleibt vorerst versteckt da - für Einstellungen und Plugins, bis die nativ sind.
+                app.native_requested = show
+                show = False
+                NSApplication.sharedApplication().setActivationPolicy_(1)
         # Mit Startfenster wird das Hauptfenster versteckt erzeugt und erst gezeigt, wenn seine Seite geladen
         # ist (App.reveal_when_loaded) - sonst stuende waehrend des WebView2-Starts ein leeres weisses Fenster da.
         reveal_later = show and splash.visible

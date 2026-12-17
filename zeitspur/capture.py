@@ -170,12 +170,40 @@ class OpenBlock:
     window_title: str
 
 
+class _CostLog:
+    """Mac: misst den Aufwand der Aufnahme (CPU-Zeit dieses Threads je Takt, Vollbilder) und schreibt ihn alle
+    COST_LOG_S Sekunden ins Protokoll - so laesst sich der Energiebedarf im Alltag nachpruefen. Kostet selbst nur
+    zwei Uhrzeitabfragen je Takt."""
+
+    def __init__(self, loop: "CaptureLoop"):
+        self.loop = loop
+        self.ticks = 0
+        self.cpu = 0.0
+        self.since = time.monotonic()
+        self.entries = loop.entries_created
+        self._last = time.thread_time()
+
+    def after_tick(self) -> None:
+        now_cpu = time.thread_time()
+        self.cpu += now_cpu - self._last
+        self._last = now_cpu
+        self.ticks += 1
+        elapsed = time.monotonic() - self.since
+        if elapsed < self.loop.COST_LOG_S:
+            return
+        stored = self.loop.entries_created - self.entries
+        log.info("Aufnahme-Aufwand: %d Takte in %.0f min, Ø %.1f ms CPU je Takt, %d Vollbilder gespeichert",
+                 self.ticks, elapsed / 60, 1000 * self.cpu / max(1, self.ticks), stored)
+        self.ticks, self.cpu, self.since, self.entries = 0, 0.0, time.monotonic(), self.loop.entries_created
+
+
 class CaptureLoop(threading.Thread):
     """Erfassungs-Thread. Zustand fuer das Tray ueber `state` bzw. on_state-Callback."""
 
     # Am Mac zweistufig und energiesparend (siehe _capture_two_stage); unter Windows wie immer einstufig ueber mss
     TWO_STAGE = sys.platform == "darwin"
     BATTERY_INTERVAL_FACTOR = 2      # Mac im Akkubetrieb: halber Takt
+    COST_LOG_S = 600                 # Mac: so oft eine Zeile zum Aufwand der Aufnahme ins Protokoll
 
     def __init__(self, cfg: Config, storage: Storage, ocr: OcrSink | None, stop_event: threading.Event,
                  *, on_state: Callable[[CaptureState, str], None] | None = None, start_delay: float = 2.0):
@@ -238,12 +266,15 @@ class CaptureLoop(threading.Thread):
         if self.stop_event.wait(self.start_delay):
             self._finish()
             return
+        cost = _CostLog(self) if self.TWO_STAGE else None
         while not self.stop_event.is_set():
             started = time.monotonic()
             try:
                 self.tick()
             except Exception as e:  # nie den Thread sterben lassen
                 self._report_error(f"{type(e).__name__}: {e}")
+            if cost is not None:
+                cost.after_tick()
             interval = max(2, self.cfg.capture_interval_seconds)  # jede Runde lesen: Aenderungen wirken sofort
             if self.TWO_STAGE and winutil.on_battery():
                 interval *= self.BATTERY_INTERVAL_FACTOR

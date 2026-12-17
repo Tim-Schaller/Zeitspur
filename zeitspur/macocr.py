@@ -5,6 +5,10 @@ Ergebnis (ocr.OcrResult). Alles im Speicher: das PNG geht als NSData an Vision, 
 Vision rechnet auf der Neural Engine; gemessen am 16.12.2026 (Apple M6) braucht ein volles Retina-Bildschirmfoto
 mit 76 Zeilen 0,14 s - im QoS "background" aber 0,64 s. Der OCR-Thread laeuft deshalb mit "utility"
 (macutil.set_thread_low_priority). Der allererste Aufruf eines Prozesses laedt die Modelle und dauert laenger.
+
+Die Sprachkorrektur kostet am meisten: gemessen am 17.12.2026 an einem textreichen 3440x1440-Bild 0,65 s CPU je
+Bild mit und 0,16 s ohne, bei 82 % statt 77 % richtig erkannten Woertern. Im Akkubetrieb (falls die Texterkennung
+dort ueberhaupt laeuft, siehe ocr_pause_on_battery) verzichtet Zeitspur deshalb darauf; am Netzteil nicht.
 """
 from __future__ import annotations
 
@@ -96,7 +100,7 @@ class VisionEngine:
             request = Vision.VNRecognizeTextRequest.alloc().init()
             request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
             request.setRecognitionLanguages_(self.languages)
-            request.setUsesLanguageCorrection_(True)
+            request.setUsesLanguageCorrection_(self._language_correction())
             with self._lock:
                 if self._stopping:
                     raise OcrError("OCR wird beendet")
@@ -122,6 +126,15 @@ class VisionEngine:
                 lines.append((str(best.string()), float(best.confidence()),
                               (box.origin.x, box.origin.y, box.size.width, box.size.height)))
         return assemble(lines, self.min_confidence)
+
+    @staticmethod
+    def _language_correction() -> bool:
+        from . import winutil
+
+        try:
+            return not winutil.on_battery()
+        except Exception:
+            return True
 
     def kill(self) -> None:
         """Bricht eine laufende Erkennung ab (beim Beenden)."""

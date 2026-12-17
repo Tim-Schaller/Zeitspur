@@ -117,3 +117,12 @@ def test_vision_laeuft_im_ocr_thread_mit_utility_qos(storage, monkeypatch):
         worker.join(5)
     assert worker.processed == 1
     assert "Beispiel GmbH" in (storage.get_entry(entry_id)["ocr_text"] or "")
+
+
+def test_sprachkorrektur_nur_am_netzteil(monkeypatch):
+    from zeitspur import winutil
+
+    monkeypatch.setattr(winutil, "on_battery", lambda: False)
+    assert macocr.VisionEngine._language_correction() is True
+    monkeypatch.setattr(winutil, "on_battery", lambda: True)
+    assert macocr.VisionEngine._language_correction() is False

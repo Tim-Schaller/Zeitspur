@@ -483,3 +483,18 @@ def test_einzelinstanz_unabhaengig_von_tmpdir(monkeypatch, tmp_path):
         assert not macutil.SingleInstance(name).acquire()
     finally:
         first.release()
+
+
+def test_aufwand_wird_regelmaessig_protokolliert(storage, monkeypatch, caplog):
+    import logging
+
+    from zeitspur import capture
+
+    loop, screens, clock = _two_stage(storage, monkeypatch)
+    monkeypatch.setattr(loop, "COST_LOG_S", 0)
+    cost = capture._CostLog(loop)
+    loop.tick()
+    with caplog.at_level(logging.INFO, logger="zeitspur.capture"):
+        cost.after_tick()
+    line = [r.getMessage() for r in caplog.records if "Aufnahme-Aufwand" in r.getMessage()]
+    assert line and "1 Takte" in line[0] and "2 Vollbilder" in line[0]

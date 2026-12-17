@@ -1,6 +1,6 @@
 """MCP-Server am Mac: Registrierung in Claude Desktop (~/Library/Application Support/Claude), Prozesserkennung.
 
-Jeder Test hat ein eigenes Home (tests/conftest.py): die echte Claude-Desktop-Konfiguration bleibt unberuehrt."""
+Jeder Test hat ein eigenes Home (tests/conftest.py): die echte Claude-Desktop-Konfiguration bleibt unberührt."""
 import json
 import sys
 from pathlib import Path

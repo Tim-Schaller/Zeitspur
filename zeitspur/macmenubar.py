@@ -1,12 +1,12 @@
-"""Symbol in der Mac-Menueleiste (NSStatusItem) - Gegenstueck zu tray.TrayIcon mit derselben Schnittstelle.
+"""Symbol in der Mac-Menüleiste (NSStatusItem) - Gegenstück zu tray.TrayIcon mit derselben Schnittstelle.
 
-pystray und pywebview wollen am Mac beide den Hauptthread. Deshalb baut Zeitspur das Symbol selbst: Es haengt
-sich in die AppKit-Schleife, die pywebview im Hauptthread betreibt; alles, was AppKit anfasst, laeuft dort
-(AppHelper.callAfter). Menue-Aktionen laufen in eigenen Threads, damit die Oberflaeche nie auf die Datenbank wartet.
+pystray und pywebview wollen am Mac beide den Hauptthread. Deshalb baut Zeitspur das Symbol selbst: Es hängt
+sich in die AppKit-Schleife, die pywebview im Hauptthread betreibt; alles, was AppKit anfasst, läuft dort
+(AppHelper.callAfter). Menü-Aktionen laufen in eigenen Threads, damit die Oberfläche nie auf die Datenbank wartet.
 
-Energie zuerst: kein animiertes Symbol (unter Windows dreht sich der Ring waehrend der Aufnahme - in der
-Menueleiste wuerde das sechsmal je Sekunde neu zeichnen), kein regelmaessiges Nachfragen. Statuszeilen werden
-erst gelesen, wenn jemand das Menue oeffnet, und dann im Hintergrund nachgetragen.
+Energie zuerst: kein animiertes Symbol (unter Windows dreht sich der Ring während der Aufnahme - in der
+Menüleiste würde das sechsmal je Sekunde neu zeichnen), kein regelmäßiges Nachfragen. Statuszeilen werden
+erst gelesen, wenn jemand das Menü öffnet, und dann im Hintergrund nachgetragen.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def _on_main(fn, *args) -> None:
         AppHelper.callAfter(fn, *args)
 
 
-# Systemsymbole (SF Symbols) vor den Menueeintraegen - wie in den Menues von macOS selbst
+# Systemsymbole (SF Symbols) vor den Menüeinträgen - wie in den Menüs von macOS selbst
 SYMBOLS = {
     "open": "clock.arrow.circlepath", "pause": "pause.circle", "resume": "play.circle", "exclude": "eye.slash",
     "delete": "trash", "status": "circle.fill", "stats": "chart.bar", "langdock_line": "network",
@@ -55,7 +55,7 @@ _glyph_cache: dict[str, object] = {}
 
 
 def icon_image(glyph: str):
-    """Schablonen-Bild fuer die Menueleiste (macicons) mit 1x- und Retina-Fassung; macOS faerbt es selbst ein."""
+    """Schablonen-Bild für die Menüleiste (macicons) mit 1x- und Retina-Fassung; macOS färbt es selbst ein."""
     if glyph not in _glyph_cache:
         image = NSImage.alloc().initWithSize_((ICON_POINTS, ICON_POINTS))
         for scale in (1, 2):
@@ -71,7 +71,7 @@ def icon_image(glyph: str):
 
 
 def symbol(name: str, color: tuple[int, int, int] | None = None):
-    """SF-Symbol als Bild fuer einen Menueeintrag, wahlweise in einer festen Farbe (Statuspunkt)."""
+    """SF-Symbol als Bild für einen Menüeintrag, wahlweise in einer festen Farbe (Statuspunkt)."""
     image = NSImage.imageWithSystemSymbolName_accessibilityDescription_(name, None)
     if image is None:
         return None
@@ -82,7 +82,7 @@ def symbol(name: str, color: tuple[int, int, int] | None = None):
 
 
 def set_dock_visible(visible: bool) -> None:
-    """Mit offenem Zeitstrahl wie ein normales Programm (Dock, Cmd-Tab, Menue), sonst nur in der Menueleiste."""
+    """Mit offenem Zeitstrahl wie ein normales Programm (Dock, Cmd-Tab, Menü), sonst nur in der Menüleiste."""
     def apply() -> None:
         app = NSApplication.sharedApplication()
         app.setActivationPolicy_(POLICY_REGULAR if visible else POLICY_ACCESSORY)
@@ -96,7 +96,7 @@ def bring_to_front(title: str = "Zeitspur") -> None:
     """Das Fenster wirklich nach vorne holen. Seit macOS 14 ignoriert das System den Aufruf, mit dem pywebview
     sich selbst aktiviert (activateIgnoringOtherApps) - das Fenster entstand dann hinter dem gerade aktiven
     Programm, und die Ersteinrichtung blieb unsichtbar. orderFrontRegardless legt es in jedem Fall nach vorne;
-    activate() bittet zusaetzlich um den Fokus (das erlaubt macOS etwa nach einem Klick in die Menueleiste)."""
+    activate() bittet zusätzlich um den Fokus (das erlaubt macOS etwa nach einem Klick in die Menüleiste)."""
     def apply() -> None:
         app = NSApplication.sharedApplication()
         app.setActivationPolicy_(POLICY_REGULAR)
@@ -120,7 +120,7 @@ def is_bundled() -> bool:
 
 
 class ZeitspurMenuTarget(NSObject):
-    """Ziel der Menue-Aktionen und Delegat des Menues (menuWillOpen_)."""
+    """Ziel der Menü-Aktionen und Delegat des Menüs (menuWillOpen_)."""
 
     def initWithOwner_(self, owner):
         self = objc.super(ZeitspurMenuTarget, self).init()
@@ -144,8 +144,8 @@ NS_TERMINATE_NOW = 1
 
 class ZeitspurAppDelegate(NSObject):
     """Ersetzt den App-Delegaten von pywebview. Der fragte vor dem Beenden die Fenster - und Zeitspurs Fenster
-    "schliesst" nur in die Menueleiste. So haette Zeitspur das Abmelden und Neustarten des Macs blockiert und
-    "Beenden & erneut oeffnen" (nach der Freigabe fuer Bildschirmaufnahmen) ignoriert."""
+    "schließt" nur in die Menüleiste. So hätte Zeitspur das Abmelden und Neustarten des Macs blockiert und
+    "Beenden & erneut öffnen" (nach der Freigabe für Bildschirmaufnahmen) ignoriert."""
 
     def initWithOwner_(self, owner):
         self = objc.super(ZeitspurAppDelegate, self).init()
@@ -226,7 +226,7 @@ class MenuBarIcon:
         app = self.app
         menu = NSMenu.alloc().initWithTitle_("Zeitspur")
         menu.setAutoenablesItems_(False)
-        # Status oben, mit farbigem Punkt; ein Klick darauf oeffnet den Zeitstrahl
+        # Status oben, mit farbigem Punkt; ein Klick darauf öffnet den Zeitstrahl
         self._add(menu, self._lines["status"], app.show_window, key="status")
         self._add(menu, self._lines["stats"], app.show_window, key="stats", icon="stats")
         self._add(menu, "Langdock", key="langdock_line", enabled=False, icon="langdock_line")
@@ -250,8 +250,8 @@ class MenuBarIcon:
         return menu
 
     def _localize_main_menu(self) -> None:
-        """Das App-Menue von pywebview auf Deutsch und "Beenden" wirklich beenden lassen (sonst versteckte es nur
-        das Fenster, weil Schliessen bei Zeitspur das Fenster in die Menueleiste legt)."""
+        """Das App-Menü von pywebview auf Deutsch und "Beenden" wirklich beenden lassen (sonst versteckte es nur
+        das Fenster, weil Schließen bei Zeitspur das Fenster in die Menüleiste legt)."""
         main = NSApplication.sharedApplication().mainMenu()
         if main is None:
             return
@@ -290,14 +290,14 @@ class MenuBarIcon:
         self._title = f"Zeitspur – {label}"
 
         def apply() -> None:
-            self._set_icon(glyph)       # ein ruhiges Standbild - auch waehrend der Aufnahme
+            self._set_icon(glyph)       # ein ruhiges Standbild - auch während der Aufnahme
             if self._item is not None:
                 self._item.button().setToolTip_(self._title)
 
         _on_main(apply)
 
     def refresh_menu(self) -> None:
-        """Wie TrayIcon.refresh_menu: kehrt sofort zurueck. Gelesen wird erst beim naechsten Oeffnen des Menues."""
+        """Wie TrayIcon.refresh_menu: kehrt sofort zurück. Gelesen wird erst beim nächsten Öffnen des Menüs."""
         _on_main(self._apply_cheap_state)
 
     def _apply_cheap_state(self) -> None:
@@ -331,7 +331,7 @@ class MenuBarIcon:
         threading.Thread(target=self._refresh_lines, name="menubar-status", daemon=True).start()
 
     def _refresh_lines(self) -> None:
-        """Statuszeilen lesen (Datenbank) - im Hintergrund, nur wenn das Menue gerade aufgeht."""
+        """Statuszeilen lesen (Datenbank) - im Hintergrund, nur wenn das Menü gerade aufgeht."""
         if not self._refreshing.acquire(blocking=False):
             return
         try:
@@ -384,8 +384,8 @@ class MenuBarIcon:
         threading.Thread(target=self.app.request_quit, name="menubar-quit", daemon=True).start()
 
     def _system_quit(self) -> int:
-        """macOS will Zeitspur beenden (Abmelden, Neustart, "Beenden & erneut oeffnen"): sauber herunterfahren -
-        Aufnahme beenden, Puffer schreiben, Datenbank schliessen - und dann wirklich beenden."""
+        """macOS will Zeitspur beenden (Abmelden, Neustart, "Beenden & erneut öffnen"): sauber herunterfahren -
+        Aufnahme beenden, Puffer schreiben, Datenbank schließen - und dann wirklich beenden."""
         log.info("macOS beendet Zeitspur (Abmelden, Neustart oder „Beenden & erneut öffnen“)")
         try:
             self.app.shutdown()
@@ -416,7 +416,7 @@ class MenuBarIcon:
 
     def _register_claude(self) -> None:
         """Zeitspur als MCP-Server in Claude Desktop eintragen (unter Windows erledigt das der Installer).
-        Claude Desktop muss dafuer beendet sein - Zeitspur beendet es nie selbst."""
+        Claude Desktop muss dafür beendet sein - Zeitspur beendet es nie selbst."""
         from . import mcp_server, winutil
 
         while mcp_server.claude_desktop_running():

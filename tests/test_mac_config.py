@@ -45,7 +45,7 @@ def test_standardpfad_in_der_konfiguration_ist_ein_mac_pfad(data_dir):
 
 
 def test_keine_klartext_tempdateien_bei_grossen_abfragen(storage):
-    """Gegenstueck zu test_storage.test_no_plaintext_temp_files_during_heavy_queries: am Mac in $TMPDIR."""
+    """Gegenstück zu test_storage.test_no_plaintext_temp_files_during_heavy_queries: am Mac in $TMPDIR."""
     import glob
     import os
     import tempfile

@@ -19,7 +19,7 @@ from . import APP_NAME, __version__
 
 log = logging.getLogger("zeitspur.service")
 
-# Mac: App-Menue von pywebview auf Deutsch (Bearbeiten-Menue mit Kopieren/Einfuegen, Darstellung)
+# Mac: App-Menü von pywebview auf Deutsch (Bearbeiten-Menü mit Kopieren/Einfügen, Darstellung)
 MAC_MENU_TEXTS = {
     "cocoa.menu.about": "Über", "cocoa.menu.services": "Dienste", "cocoa.menu.view": "Darstellung",
     "cocoa.menu.edit": "Bearbeiten", "cocoa.menu.hide": "Ausblenden", "cocoa.menu.hideOthers": "Andere ausblenden",
@@ -177,17 +177,17 @@ def _run(args: argparse.Namespace) -> int:
 
         start_kwargs: dict = {}
         if sys.platform == "darwin":
-            # pywebview macht Zeitspur beim Laden zum Dock-Programm - gleich zuruecknehmen: ohne offenes Fenster
-            # lebt Zeitspur nur in der Menueleiste (macmenubar.set_dock_visible)
+            # pywebview macht Zeitspur beim Laden zum Dock-Programm - gleich zurücknehmen: ohne offenes Fenster
+            # lebt Zeitspur nur in der Menüleiste (macmenubar.set_dock_visible)
             import webview.platforms.cocoa  # noqa: F401
             from AppKit import NSApplication
 
             NSApplication.sharedApplication().setActivationPolicy_(0 if show else 1)
-            # Bruecke Fenster <-> Python ohne eval: WebKit haelt sich anders als WebView2 streng an die CSP
+            # Brücke Fenster <-> Python ohne eval: WebKit hält sich anders als WebView2 streng an die CSP
             from .macwebview import patch_pywebview
 
             patch_pywebview()
-            # Programmkennung fuer die Kartenkacheln setzt WKWebView direkt (OpenStreetMap, siehe oben)
+            # Programmkennung für die Kartenkacheln setzt WKWebView direkt (OpenStreetMap, siehe oben)
             start_kwargs = {"user_agent": "Zeitspur/" + __version__, "localization": MAC_MENU_TEXTS}
         app = App(cfg, data_dir, first_run=first_run, autostart=args.autostart)
         # Mit Startfenster wird das Hauptfenster versteckt erzeugt und erst gezeigt, wenn seine Seite geladen

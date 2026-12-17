@@ -1,12 +1,12 @@
 #!/bin/zsh
-# Baut Zeitspur.app (macOS, Apple Silicon) - Gegenstueck zu build.ps1.
+# Baut Zeitspur.app (macOS, Apple Silicon) - Gegenstück zu build.ps1.
 #
-#   ./build_mac.sh            Tests, Programmsymbol, PyInstaller, Signatur, Pruefung
+#   ./build_mac.sh            Tests, Programmsymbol, PyInstaller, Signatur, Prüfung
 #   ./build_mac.sh --no-tests ohne Testlauf
 #
-# Signatur: ZEITSPUR_SIGN_IDENTITY = Name eines Codesignatur-Zertifikats im Schluesselbund. Ohne Angabe wird ein
+# Signatur: ZEITSPUR_SIGN_IDENTITY = Name eines Codesignatur-Zertifikats im Schlüsselbund. Ohne Angabe wird ein
 # vorhandenes "Zeitspur Entwicklung" genommen, sonst ad hoc signiert - dann verliert Zeitspur nach jedem Neubau
-# die Freigabe fuer Bildschirmaufnahmen und fragt erneut nach dem Schluesselbund-Zugriff.
+# die Freigabe für Bildschirmaufnahmen und fragt erneut nach dem Schlüsselbund-Zugriff.
 set -euo pipefail
 cd "${0:A:h}"
 
@@ -33,13 +33,13 @@ APP=dist/Zeitspur.app
 IDENTITY="${ZEITSPUR_SIGN_IDENTITY:--}"
 echo "== Signatur (${IDENTITY})"
 if [[ "$IDENTITY" == "-" ]]; then
-  echo "   Hinweis: ad hoc signiert - die Bildschirmaufnahme-Freigabe gilt nur fuer genau diesen Build."
+  echo "   Hinweis: ad hoc signiert - die Bildschirmaufnahme-Freigabe gilt nur für genau diesen Build."
 fi
 codesign --force --deep --sign "$IDENTITY" --identifier io.github.tim-schaller.Zeitspur "$APP"
 codesign --verify --deep --strict "$APP"
 codesign -dv "$APP" 2>&1 | grep -E "Identifier|Authority|Signature" || true
 
-echo "== Pruefung"
+echo "== Prüfung"
 "$APP/Contents/MacOS/Zeitspur" --version
 /usr/libexec/PlistBuddy -c "Print :LSUIElement" "$APP/Contents/Info.plist" | grep -q true
 echo "Fertig: $APP"

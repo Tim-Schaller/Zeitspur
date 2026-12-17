@@ -20,7 +20,7 @@ def _isolated_data_dir(tmp_path, monkeypatch):
 
 
 class MemoryKeychain:
-    """Ersatz fuer den Mac-Schluesselbund im Arbeitsspeicher (gleiche Schnittstelle wie mackeychain._SystemKeychain)."""
+    """Ersatz für den Mac-Schlüsselbund im Arbeitsspeicher (gleiche Schnittstelle wie mackeychain._SystemKeychain)."""
 
     def __init__(self):
         self.items: dict[tuple[str, str], bytes] = {}
@@ -40,9 +40,9 @@ class MemoryKeychain:
 
 @pytest.fixture(autouse=True)
 def _isolated_keychain(monkeypatch, tmp_path):
-    """Am Mac: Tests fassen den echten Schluesselbund so wenig an wie den echten Datenordner. Die Aufnahmetests
-    laufen wie unter Windows, als waere die Bildschirmaufnahme freigegeben (sie liefern ihre Bilder selbst);
-    was ohne Freigabe passiert, pruefen eigene Tests."""
+    """Am Mac: Tests fassen den echten Schlüsselbund so wenig an wie den echten Datenordner. Die Aufnahmetests
+    laufen wie unter Windows, als wäre die Bildschirmaufnahme freigegeben (sie liefern ihre Bilder selbst);
+    was ohne Freigabe passiert, prüfen eigene Tests."""
     if sys.platform != "darwin":
         return None
     from zeitspur import macbrowsers, maccapture, mackeychain, macutil, plugins, winutil
@@ -57,17 +57,17 @@ def _isolated_keychain(monkeypatch, tmp_path):
     monkeypatch.setattr(mackeychain, "_store", store)
     monkeypatch.setattr(mackeychain, "_master_cache", None)
     monkeypatch.setattr(winutil, "screen_capture_allowed", lambda: True)
-    monkeypatch.setattr(winutil, "on_battery", lambda: False)    # Akkubetrieb pruefen eigene Tests
+    monkeypatch.setattr(winutil, "on_battery", lambda: False)    # Akkubetrieb prüfen eigene Tests
     monkeypatch.setattr(winutil, "open_external", lambda target: pytest.fail(f"Test wollte {target} öffnen"))
-    # Die plattformneutralen Aufnahmetests liefern ihre Bilder ueber _screenshots (einstufig); die zweistufige
-    # Mac-Aufnahme pruefen eigene Tests. Den echten Bildschirm nimmt kein Test auf.
+    # Die plattformneutralen Aufnahmetests liefern ihre Bilder über _screenshots (einstufig); die zweistufige
+    # Mac-Aufnahme prüfen eigene Tests. Den echten Bildschirm nimmt kein Test auf.
     monkeypatch.setattr(CaptureLoop, "TWO_STAGE", False)
     # Ebenso die Plugin-Logik: plattformneutrale Tests (auch der Windows-Plugins mit Attrappen) laufen mit allen
-    # Plugins; das Ausblenden der Windows-Plugins am Mac pruefen eigene Tests (test_mac_plugins.py)
+    # Plugins; das Ausblenden der Windows-Plugins am Mac prüfen eigene Tests (test_mac_plugins.py)
     monkeypatch.setattr(plugins, "WINDOWS_ONLY", frozenset())
     monkeypatch.setattr(maccapture, "_screenshot", lambda *a, **k: pytest.fail("Test wollte den Bildschirm aufnehmen"))
     monkeypatch.setattr(maccapture, "_shareable_content", lambda: pytest.fail("Test wollte Bildschirme auslesen"))
-    # Kein Test fragt einen echten Browser (das loeste die Rueckfrage "... moechte Edge steuern" aus)
+    # Kein Test fragt einen echten Browser (das löste die Rückfrage "... möchte Edge steuern" aus)
     monkeypatch.setattr(macbrowsers, "_osascript", lambda script: (False, "in Tests gesperrt"))
     monkeypatch.setattr(macutil, "_detector", None)
     return store

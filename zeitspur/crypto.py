@@ -1,9 +1,9 @@
-"""Schluesselverwaltung (Windows DPAPI, am Mac der Schluesselbund) und Oeffnen der SQLCipher-Datenbank.
+"""Schluesselverwaltung (Windows DPAPI) und Oeffnen der SQLCipher-Datenbank.
 
 Der 256-Bit-Datenbankschluessel wird beim ersten Start zufaellig erzeugt und mit
 CryptProtectData an das Windows-Benutzerkonto gebunden (Scope: aktueller Benutzer,
 kein LOCAL_MACHINE). Nur Prozesse unter demselben Konto koennen key.bin entschluesseln.
-Am Mac schuetzt stattdessen ein Schluessel im Schluesselbund key.bin (siehe mackeychain.py).
+Am Mac schützt stattdessen ein Schlüssel im Schlüsselbund key.bin (siehe mackeychain.py).
 """
 from __future__ import annotations
 
@@ -46,7 +46,8 @@ def _win32crypt():
 
 
 def dpapi_protect(data: bytes, entropy: bytes = ENTROPY, description: str = KEY_DESCRIPTION) -> bytes:
-    """Schuetzt beliebige Bytes per DPAPI (Scope: aktueller Benutzer). Am Mac: Schluesselbund (mackeychain)."""
+    """Schuetzt beliebige Bytes per DPAPI (Scope: aktueller Benutzer).
+    Am Mac: Schlüsselbund (mackeychain)."""
     if sys.platform == "darwin":
         from . import mackeychain
 
@@ -93,8 +94,10 @@ def load_or_create_key(path: Path) -> bytes:
     tmp = path.with_suffix(".bin.tmp")
     tmp.write_bytes(blob)
     os.replace(tmp, path)
-    log.info("Neuer Datenbankschluessel erzeugt und per %s geschuetzt",
-             "Schluesselbund" if sys.platform == "darwin" else "DPAPI")
+    if sys.platform == "darwin":
+        log.info("Neuer Datenbankschlüssel erzeugt und im Schlüsselbund geschützt")
+    else:
+        log.info("Neuer Datenbankschluessel erzeugt und per DPAPI geschuetzt")
     return key
 
 

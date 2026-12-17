@@ -5,7 +5,7 @@ und der Nutzer kann ihn im Task-Manager unter "Autostart" jederzeit abschalten. 
 Konfiguration wuerde nur auseinanderlaufen.
 
 Der Wert startet den Dienst mit --autostart (Fenster bleibt versteckt, Aufnahme startet verzoegert).
-Am Mac uebernimmt ein LaunchAgent diese Rolle (macautostart.py); die Funktionen hier verzweigen dorthin.
+Am Mac übernimmt ein LaunchAgent diese Rolle (macautostart.py); die Funktionen hier verzweigen dorthin.
 """
 from __future__ import annotations
 

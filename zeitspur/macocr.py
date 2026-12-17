@@ -3,12 +3,12 @@
 Gleiche Schnittstelle wie ocr.TesseractEngine (recognize/kill/available/missing_languages/version), gleiches
 Ergebnis (ocr.OcrResult). Alles im Speicher: das PNG geht als NSData an Vision, es entsteht keine Bilddatei.
 Vision rechnet auf der Neural Engine; gemessen am 16.12.2026 (Apple M6) braucht ein volles Retina-Bildschirmfoto
-mit 76 Zeilen 0,14 s - im QoS "background" aber 0,64 s. Der OCR-Thread laeuft deshalb mit "utility"
-(macutil.set_thread_low_priority). Der allererste Aufruf eines Prozesses laedt die Modelle und dauert laenger.
+mit 76 Zeilen 0,14 s - im QoS "background" aber 0,64 s. Der OCR-Thread läuft deshalb mit "utility"
+(macutil.set_thread_low_priority). Der allererste Aufruf eines Prozesses lädt die Modelle und dauert länger.
 
 Die Sprachkorrektur kostet am meisten: gemessen am 17.12.2026 an einem textreichen 3440x1440-Bild 0,65 s CPU je
-Bild mit und 0,16 s ohne, bei 82 % statt 77 % richtig erkannten Woertern. Im Akkubetrieb (falls die Texterkennung
-dort ueberhaupt laeuft, siehe ocr_pause_on_battery) verzichtet Zeitspur deshalb darauf; am Netzteil nicht.
+Bild mit und 0,16 s ohne, bei 82 % statt 77 % richtig erkannten Wörtern. Im Akkubetrieb (falls die Texterkennung
+dort überhaupt läuft, siehe ocr_pause_on_battery) verzichtet Zeitspur deshalb darauf; am Netzteil nicht.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ LANGUAGES = {
     "ces": "cs-CZ", "ron": "ro-RO", "tur": "tr-TR", "ukr": "uk-UA", "rus": "ru-RU",
 }
 DEFAULT_LANGUAGES = ["de-DE", "en-US"]
-# Ab dieser Luecke (in Zeilenhoehen) beginnt ein neuer Absatz - wie die Bloecke bei Tesseract
+# Ab dieser Lücke (in Zeilenhöhen) beginnt ein neuer Absatz - wie die Blöcke bei Tesseract
 BLOCK_GAP_LINES = 1.2
 
 
@@ -37,10 +37,10 @@ def vision_languages(lang: str) -> list[str]:
 
 
 def assemble(lines: list[tuple[str, float, tuple[float, float, float, float]]], min_confidence: float) -> OcrResult:
-    """Zeilen (Text, Konfidenz 0..1, Rahmen x/y/Breite/Hoehe normiert mit y nach oben) in Lesereihenfolge -> Text.
+    """Zeilen (Text, Konfidenz 0..1, Rahmen x/y/Breite/Höhe normiert mit y nach oben) in Lesereihenfolge -> Text.
 
-    Absaetze werden wie bei Tesseract durch Leerzeilen getrennt: bei grosser senkrechter Luecke oder wenn die
-    naechste Zeile wieder weiter oben anfaengt (neue Spalte). Die Konfidenz ist der Mittelwert ueber die Woerter."""
+    Absätze werden wie bei Tesseract durch Leerzeilen getrennt: bei großer senkrechter Lücke oder wenn die
+    nächste Zeile wieder weiter oben anfängt (neue Spalte). Die Konfidenz ist der Mittelwert über die Wörter."""
     out: list[str] = []
     confs: list[float] = []
     words = 0
@@ -51,7 +51,7 @@ def assemble(lines: list[tuple[str, float, tuple[float, float, float, float]]], 
             continue
         if prev is not None:
             px, py, pw, ph = prev
-            gap = py - (y + h)                       # y zeigt nach oben: die naechste Zeile liegt darunter
+            gap = py - (y + h)                       # y zeigt nach oben: die nächste Zeile liegt darunter
             if gap > BLOCK_GAP_LINES * max(h, ph) or y > py + ph / 2:
                 out.append("")
         out.append(text)
@@ -67,7 +67,7 @@ class VisionEngine:
         self.lang = lang
         self.languages = vision_languages(lang)
         self.min_confidence = float(min_confidence)
-        self.timeout = timeout          # Vision rechnet synchron; abgebrochen wird ueber kill()
+        self.timeout = timeout          # Vision rechnet synchron; abgebrochen wird über kill()
         self._request = None
         self._lock = threading.Lock()
         self._stopping = False

@@ -1,7 +1,7 @@
-"""Symbole fuer die Mac-Menueleiste: Schablonen-Bilder wie die des Systems.
+"""Symbole für die Mac-Menüleiste: Schablonen-Bilder wie die des Systems.
 
-macOS faerbt Schablonen-Bilder (template images) selbst passend zur Menueleiste ein - weiss auf dunkler, schwarz
-auf heller Leiste, gedimmt bei inaktiver Leiste. Gezeichnet wird deshalb nur die Deckkraft. Den Zustand traegt die
+macOS färbt Schablonen-Bilder (template images) selbst passend zur Menüleiste ein - weiß auf dunkler, schwarz
+auf heller Leiste, gedimmt bei inaktiver Leiste. Gezeichnet wird deshalb nur die Deckkraft. Den Zustand trägt die
 Form: Ring mit Bogen und Punkt (Aufnahme), Ring mit zwei Strichen (Pause), Ring mit Ausrufezeichen (Problem),
 blasser Ring mit blassem Punkt (Ruhe: gesperrt, inaktiv, startet). Motiv wie das Programmsymbol (tray.py): der
 Ring ist die Zeitachse, der Punkt die Aufnahme.
@@ -23,7 +23,7 @@ STATE_GLYPH = {
     CaptureState.ERROR: "problem",
     CaptureState.NO_DISK: "problem",
 }
-# Farbe des Statuspunkts im Menue (das Symbol selbst bleibt einfarbig wie alle Systemsymbole)
+# Farbe des Statuspunkts im Menü (das Symbol selbst bleibt einfarbig wie alle Systemsymbole)
 GLYPH_COLORS = {"recording": (52, 168, 83), "paused": (244, 180, 0), "problem": (219, 68, 55),
                 "rest": (140, 140, 140)}
 
@@ -33,15 +33,15 @@ def glyph_for(state: CaptureState) -> str:
 
 
 def draw_glyph(kind: str, px: int) -> Image.Image:
-    """Schablone (schwarz, Deckkraft im Alphakanal) in px x px - 18 fuer 1x, 36 fuer Retina."""
+    """Schablone (schwarz, Deckkraft im Alphakanal) in px x px - 18 für 1x, 36 für Retina."""
     if kind not in GLYPHS:
         raise ValueError(kind)
     s = px * SUPERSAMPLE
     alpha = Image.new("L", (s, s), 0)
     d = ImageDraw.Draw(alpha)
     c = s / 2.0
-    r = s * 0.40                      # Ring: 14,4 von 18 Punkten - so gross wie die Systemsymbole
-    w = max(2, round(s * 0.10))       # Strichstaerke ~1,8 Punkte
+    r = s * 0.40                      # Ring: 14,4 von 18 Punkten - so groß wie die Systemsymbole
+    w = max(2, round(s * 0.10))       # Strichstärke ~1,8 Punkte
     box = [c - r, c - r, c + r, c + r]
     full, dim = 255, round(255 * DIM)
 

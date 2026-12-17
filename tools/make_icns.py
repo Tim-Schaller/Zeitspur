@@ -1,5 +1,5 @@
 """Erzeugt assets/zeitspur.icns (Mac-Programmsymbol) aus dem per Pillow gezeichneten Symbol - wie make_icon.py
-die .ico fuer Windows. Jede Groesse wird einzeln gezeichnet; iconutil baut daraus die .icns."""
+die .ico für Windows. Jede Größe wird einzeln gezeichnet; iconutil baut daraus die .icns."""
 from __future__ import annotations
 
 import shutil

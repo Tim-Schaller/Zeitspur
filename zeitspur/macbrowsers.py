@@ -2,13 +2,13 @@
 
 Unter Windows tragen private Browserfenster ihre Kennung im Titel ("[InPrivate]", "(Inkognito)") - darauf passen die
 Ausschlussregeln (config.DEFAULT_EXCLUDED_TITLES). Am Mac zeigt der Titel nur die Seite: Ein InPrivate-Fenster mit
-geladener Seite sah fuer Zeitspur aus wie jedes andere und wurde aufgenommen (am 17.12.2026 nachgestellt).
+geladener Seite sah für Zeitspur aus wie jedes andere und wurde aufgenommen (am 17.12.2026 nachgestellt).
 
-Chromium-Browser (Edge, Chrome, Brave, Vivaldi, Chromium) verraten ueber AppleScript, ob ein Fenster privat ist
+Chromium-Browser (Edge, Chrome, Brave, Vivaldi, Chromium) verraten über AppleScript, ob ein Fenster privat ist
 ("mode": normal/incognito). Zeitspur fragt das je neuem Fenster einmal ab - nicht in jedem Takt, das kostet kaum
 Energie - und kennzeichnet private Fenster im Titel wie unter Windows, sodass dieselben Regeln greifen.
-Solange ein neues Browserfenster noch nicht geprueft ist, gilt es vorsichtshalber als privat (wird geschwaerzt).
-macOS fragt beim ersten Mal je Browser "Zeitspur moechte <Browser> steuern". Wird das abgelehnt, erkennt Zeitspur
+Solange ein neues Browserfenster noch nicht geprüft ist, gilt es vorsichtshalber als privat (wird geschwärzt).
+macOS fragt beim ersten Mal je Browser "Zeitspur möchte <Browser> steuern". Wird das abgelehnt, erkennt Zeitspur
 private Fenster dieses Browsers nicht und schreibt das einmal ins Protokoll.
 Safari und Firefox geben diese Auskunft nicht.
 """
@@ -32,7 +32,7 @@ CHROMIUM_BROWSERS = {
     "com.vivaldi.Vivaldi": "(Inkognito)",
     "org.chromium.Chromium": "(Inkognito)",
 }
-QUERY_TIMEOUT_S = 120.0          # lang genug fuer die Rueckfrage von macOS beim ersten Mal
+QUERY_TIMEOUT_S = 120.0          # lang genug für die Rückfrage von macOS beim ersten Mal
 BOUNDS_TOLERANCE = 3             # Punkte: AppleScript und Fensterliste runden unterschiedlich
 ERR_NOT_PERMITTED = "-1743"      # errAEEventNotPermitted: Steuerung des Browsers nicht erlaubt
 RETRY_AFTER_S = 60.0             # nach einer gescheiterten Abfrage erst dann wieder fragen
@@ -63,7 +63,7 @@ def parse_answer(text: str) -> list[tuple[bool, tuple[int, int, int, int]]]:
 
 
 def match_private(windows: list[dict], answer: list[tuple[bool, tuple]]) -> dict[int, bool]:
-    """Ordnet die Antwort des Browsers seinen Fenstern zu (ueber die Lage). Passt ein privates Fenster auf mehrere,
+    """Ordnet die Antwort des Browsers seinen Fenstern zu (über die Lage). Passt ein privates Fenster auf mehrere,
     gelten alle als privat; ein Fenster ohne passende Antwort gilt vorsichtshalber ebenfalls als privat."""
     out: dict[int, bool] = {}
     for w in windows:
@@ -80,7 +80,7 @@ class PrivateWindowDetector:
         self._run = run or _osascript
         self._lock = threading.Lock()
         self._known: dict[int, bool] = {}
-        self._pending: set[str] = set()      # Browser, deren Abfrage gerade laeuft
+        self._pending: set[str] = set()      # Browser, deren Abfrage gerade läuft
         self._denied: set[str] = set()       # Browser, deren Steuerung macOS nicht erlaubt
         self._failed_at: dict[str, float] = {}
 
@@ -88,8 +88,8 @@ class PrivateWindowDetector:
         return CHROMIUM_BROWSERS.get(bundle_id or "")
 
     def private_ids(self, windows: list[dict], bundle_of) -> set[int]:
-        """Nummern der privaten (oder noch ungeprueften) Fenster. `windows`: Eintraege aus macutil.window_list()
-        (gewoehnliche Fenster, Ebene 0); `bundle_of(pid)` liefert die Bundle-Kennung."""
+        """Nummern der privaten (oder noch ungeprüften) Fenster. `windows`: Einträge aus macutil.window_list()
+        (gewöhnliche Fenster, Ebene 0); `bundle_of(pid)` liefert die Bundle-Kennung."""
         by_browser: dict[str, list[dict]] = {}
         for w in windows:
             bundle = bundle_of(w["pid"])
@@ -105,7 +105,7 @@ class PrivateWindowDetector:
                 retry_ok = time.monotonic() - self._failed_at.get(bundle, -RETRY_AFTER_S) >= RETRY_AFTER_S
                 if unknown and bundle not in self._denied and bundle not in self._pending and retry_ok:
                     self._pending.add(bundle)
-                    threading.Thread(target=self._classify, args=(bundle, ws), name="privat-pruefen",
+                    threading.Thread(target=self._classify, args=(bundle, ws), name="privat-prüfen",
                                      daemon=True).start()
                 for w in ws:
                     if bundle in self._denied:

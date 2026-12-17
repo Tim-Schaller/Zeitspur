@@ -1,13 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller-Spec fuer Zeitspur am Mac (Zeitspur.app). Gegenstueck zu zeitspur.spec (Windows).
+"""PyInstaller-Spec für Zeitspur am Mac (Zeitspur.app). Gegenstück zu zeitspur.spec (Windows).
 
-Ein App-Paket ohne Dock-Symbol (LSUIElement): Zeitspur lebt in der Menueleiste und zeigt sich im Dock nur, solange
-der Zeitstrahl offen ist. Dieselbe Programmdatei arbeitet mit --mcp als MCP-Server fuer Claude.
+Ein App-Paket ohne Dock-Symbol (LSUIElement): Zeitspur lebt in der Menüleiste und zeigt sich im Dock nur, solange
+der Zeitstrahl offen ist. Dieselbe Programmdatei arbeitet mit --mcp als MCP-Server für Claude.
 
-Aufruf ueber build_mac.sh (baut, signiert, prueft). Direkt:
+Aufruf über build_mac.sh (baut, signiert, prüft). Direkt:
   .venv/bin/python -m PyInstaller --noconfirm --clean zeitspur-mac.spec
 Ergebnis: dist/Zeitspur.app
-Signiert wird mit ZEITSPUR_SIGN_IDENTITY (Name eines Codesignatur-Zertifikats im Schluesselbund), sonst ad hoc.
+Signiert wird mit ZEITSPUR_SIGN_IDENTITY (Name eines Codesignatur-Zertifikats im Schlüsselbund), sonst ad hoc.
 """
 import os
 import re
@@ -83,13 +83,13 @@ app = BUNDLE(
         "CFBundleDisplayName": "Zeitspur",
         "CFBundleShortVersionString": VERSION,
         "CFBundleVersion": VERSION,
-        "LSUIElement": True,                       # kein Dock-Symbol: Zeitspur lebt in der Menueleiste
+        "LSUIElement": True,                       # kein Dock-Symbol: Zeitspur lebt in der Menüleiste
         "LSMinimumSystemVersion": "14.0",          # ScreenCaptureKit-Bildschirmfotos (SCScreenshotManager)
         "LSApplicationCategoryType": "public.app-category.productivity",
         "NSHighResolutionCapable": True,
         "NSSupportsAutomaticGraphicsSwitching": True,   # nie die starke Grafikkarte wecken
         "NSHumanReadableCopyright": "Zeitspur – verschlüsselter Aktivitätsverlauf",
-        # Rueckfrage "Zeitspur moechte <Browser> steuern": nur um private Fenster zu erkennen (macbrowsers.py)
+        # Rückfrage "Zeitspur möchte <Browser> steuern": nur um private Fenster zu erkennen (macbrowsers.py)
         "NSAppleEventsUsageDescription": "Zeitspur fragt Ihren Browser nur, welche Fenster privat sind, damit es "
                                          "diese Fenster schwärzen und ihren Titel nicht speichern kann.",
     },

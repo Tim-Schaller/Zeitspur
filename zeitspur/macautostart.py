@@ -1,9 +1,9 @@
 """Automatischer Start beim Anmelden am Mac: LaunchAgent in ~/Library/LaunchAgents (keine Adminrechte).
 
-Gegenstueck zum Run-Schluessel unter Windows (autostart.py), mit derselben Logik: Quelle der Wahrheit ist die
+Gegenstück zum Run-Schlüssel unter Windows (autostart.py), mit derselben Logik: Quelle der Wahrheit ist die
 Datei selbst, nicht config.yaml. Der Eintrag startet Zeitspur mit --autostart (Fenster versteckt, Aufnahme startet
-verzoegert). Ein- und Ausschalten schreibt bzw. loescht nur die Datei - launchd liest sie beim naechsten Anmelden.
-Bewusst kein "launchctl bootout": das beendete ein gerade ueber den Autostart laufendes Zeitspur gleich mit.
+verzögert). Ein- und Ausschalten schreibt bzw. löscht nur die Datei - launchd liest sie beim nächsten Anmelden.
+Bewusst kein "launchctl bootout": das beendete ein gerade über den Autostart laufendes Zeitspur gleich mit.
 """
 from __future__ import annotations
 

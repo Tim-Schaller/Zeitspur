@@ -55,8 +55,8 @@ def make_icon_image(color: tuple[int, int, int] = GREY, size: int = 64, *,
 
     `phase` (0..1) dreht das helle Ringsegment und laesst den Punkt "atmen" -> animiertes Tray-Symbol;
     None zeichnet die statische Variante (Programmsymbol, Installer).
-    `compact` erzwingt die Variante ohne Badge (Vorgabe: unter 28 px) - etwa fuer die Mac-Menueleiste, die das
-    Symbol in doppelter Pixelgroesse braucht.
+    `compact` erzwingt die Variante ohne Badge (Vorgabe: unter 28 px) - etwa für die Mac-Menüleiste, die das
+    Symbol in doppelter Pixelgröße braucht.
     """
     ss = SUPERSAMPLE
     s = size * ss

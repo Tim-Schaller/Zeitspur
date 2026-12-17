@@ -36,7 +36,7 @@ RESTART_REQUIRED_FIELDS = {"db_path", "ocr_language", "ocr_psm", "ocr_min_confid
 MB_YESNO, MB_ICONERROR, MB_ICONWARNING, IDYES = 0x4, 0x10, 0x30, 6
 REVEAL_TIMEOUT_S = 45.0   # spaetestens dann erscheint das Fenster, auch wenn seine Seite nicht laedt
 # Mac: Energie zuerst - der IPC-Thread wacht nur alle 10 s auf statt zweimal je Sekunde; beim Beenden weckt ihn
-# shutdown() ueber das Beenden-Signal
+# shutdown() über das Beenden-Signal
 IPC_WAIT_MS = 10_000 if sys.platform == "darwin" else 500
 
 
@@ -103,7 +103,7 @@ class App:
         if sys.platform == "darwin" and self._visible:
             from .macmenubar import bring_to_front
 
-            bring_to_front()   # sonst laege z. B. die Ersteinrichtung hinter dem gerade aktiven Programm
+            bring_to_front()   # sonst läge z. B. die Ersteinrichtung hinter dem gerade aktiven Programm
 
     def reveal_when_loaded(self, splash, timeout_s: float = REVEAL_TIMEOUT_S, show_window: bool = True) -> None:
         """Das Fenster wurde versteckt erzeugt und erscheint erst, wenn seine Seite geladen ist - bis dahin
@@ -162,7 +162,7 @@ class App:
         if sys.platform == "darwin":
             from .macmenubar import bring_to_front
 
-            bring_to_front()   # laeuft nach pywebviews show() im Hauptthread
+            bring_to_front()   # läuft nach pywebviews show() im Hauptthread
         # Nach show()/restore() ist das Fenster nicht mehr geparkt - erst jetzt laesst sich pruefen,
         # ob es (z. B. nach einem Monitorwechsel) ausserhalb aller Bildschirme liegt.
         try:
@@ -261,7 +261,7 @@ class App:
         return True
 
     def _keychain_blocked(self, error: Exception) -> bool:
-        """Mac: Der Schluesselbund ist gesperrt oder der Zugriff wurde abgelehnt. Die Daten sind in Ordnung - nichts
+        """Mac: Der Schlüsselbund ist gesperrt oder der Zugriff wurde abgelehnt. Die Daten sind in Ordnung - nichts
         beiseite legen, sondern klar melden und beenden (beim Autostart ohne Dialog, siehe Protokoll)."""
         from .mackeychain import KeychainUnavailable
 
@@ -340,7 +340,7 @@ class App:
         if sys.platform == "darwin" and not winutil.screen_capture_allowed():
             # Wie richtige Mac-Apps: macOS zeigt beim ersten Mal den Systemdialog und nimmt Zeitspur in die Liste
             # der Systemeinstellungen auf - dort muss man es nur noch einschalten
-            log.info("Freigabe fuer Bildschirmaufnahmen fehlt - macOS wird gefragt")
+            log.info("Freigabe für Bildschirmaufnahmen fehlt - macOS wird gefragt")
             winutil.request_screen_capture_access()
         if self.engine.available():
             missing = self.engine.missing_languages()

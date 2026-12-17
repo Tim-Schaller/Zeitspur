@@ -265,8 +265,8 @@ class MaintenanceJob(threading.Thread):
         return True
 
     def _postpone_on_battery(self) -> bool:
-        """Mac: Sicherung und Aufraeumen schreiben die Datenbank neu - im Akkubetrieb warten sie aufs Netzteil
-        (Energie zuerst), hoechstens BATTERY_MAX_DEFER_S lang."""
+        """Mac: Sicherung und Aufräumen schreiben die Datenbank neu - im Akkubetrieb warten sie aufs Netzteil
+        (Energie zuerst), höchstens BATTERY_MAX_DEFER_S lang."""
         if not winutil.on_battery():
             self._battery_since = None
             return False

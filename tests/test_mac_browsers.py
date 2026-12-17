@@ -1,4 +1,4 @@
-"""Private Browserfenster am Mac (macbrowsers): Abfrage je neuem Fenster, Zuordnung ueber die Lage, Kennzeichnung
+"""Private Browserfenster am Mac (macbrowsers): Abfrage je neuem Fenster, Zuordnung über die Lage, Kennzeichnung
 im Titel wie unter Windows. Kein Test fragt einen echten Browser."""
 import sys
 import threading
@@ -45,7 +45,7 @@ def test_neue_fenster_gelten_bis_zur_pruefung_als_privat_dann_nur_das_private():
 
     det = macbrowsers.PrivateWindowDetector(run=run)
     bundle = lambda pid: EDGE
-    assert det.private_ids([NORMAL, PRIVAT], bundle) == {1473, 3713}   # noch ungeprueft: beide schwarz
+    assert det.private_ids([NORMAL, PRIVAT], bundle) == {1473, 3713}   # noch ungeprüft: beide schwarz
     gate.set()
     assert _wait(lambda: det.private_ids([NORMAL, PRIVAT], bundle) == {3713})
     for _ in range(5):
@@ -63,10 +63,10 @@ def test_abgelehnte_steuerung_wird_einmal_gemeldet(caplog):
 
 def test_fehlschlag_wird_nicht_in_jedem_takt_wiederholt():
     calls = []
-    det = macbrowsers.PrivateWindowDetector(run=lambda s: (calls.append(1), (False, "Zeitueberschreitung"))[1])
+    det = macbrowsers.PrivateWindowDetector(run=lambda s: (calls.append(1), (False, "Zeitüberschreitung"))[1])
     bundle = lambda pid: EDGE
     for _ in range(20):
-        assert det.private_ids([PRIVAT], bundle) == {3713}            # ungeprueft bleibt geschwaerzt
+        assert det.private_ids([PRIVAT], bundle) == {3713}            # ungeprüft bleibt geschwärzt
         time.sleep(0.01)
     assert len(calls) == 1
 

@@ -1,11 +1,11 @@
-"""Mac-Gegenstueck zu winutil: dieselben Funktionen mit denselben Rueckgabeformen.
+"""Mac-Gegenstück zu winutil: dieselben Funktionen mit denselben Rückgabeformen.
 
 winutil.py bindet diese Namen am Ende unter macOS ein (Plattform-Weiche). Aufrufer importieren weiter winutil,
-Tests ersetzen weiter winutil.<name> - unter Windows aendert sich nichts.
+Tests ersetzen weiter winutil.<name> - unter Windows ändert sich nichts.
 
 Koordinaten: Fensterrahmen (CGWindowListCopyWindowInfo) und Monitore (CGDisplayBounds) kommen in Punkten im
 globalen Bildschirmraum (Ursprung oben links am Hauptbildschirm, y nach unten). Bildschirmfotos haben Pixel
-(Retina: doppelt so viele). capture.black_out rechnet ueber Monitorgroesse und Bildgroesse um.
+(Retina: doppelt so viele). capture.black_out rechnet über Monitorgröße und Bildgröße um.
 """
 from __future__ import annotations
 
@@ -31,19 +31,19 @@ __all__ = [
     "open_screen_capture_settings",
 ]
 
-# Fenster dieser Prozesse sind Teil des Systems (Menueleiste, Dock, Mitteilungen) und nie "das Fenster" einer App
+# Fenster dieser Prozesse sind Teil des Systems (Menüleiste, Dock, Mitteilungen) und nie "das Fenster" einer App
 SYSTEM_OWNERS = frozenset({"Window Server", "Dock", "Mitteilungszentrale", "Notification Center", "Kontrollzentrum",
                            "Control Center", "SystemUIServer", "Spotlight", "loginwindow", "screencaptureui"})
-NORMAL_LAYER = 0          # kCGNormalWindowLevel: gewoehnliche App-Fenster
-MAX_POPUP_LAYER = 1000    # Menues (101), Popups, schwebende Fenster; darueber liegen Bildschirmschoner und Cursor
-MIN_SIDE = 8              # kleinere "Fenster" sind Hilfsflaechen ohne Inhalt
+NORMAL_LAYER = 0          # kCGNormalWindowLevel: gewöhnliche App-Fenster
+MAX_POPUP_LAYER = 1000    # Menüs (101), Popups, schwebende Fenster; darüber liegen Bildschirmschoner und Cursor
+MIN_SIDE = 8              # kleinere "Fenster" sind Hilfsflächen ohne Inhalt
 SCREEN_CAPTURE_SETTINGS_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
 
 
 # --------------------------------------------------------------------------- DPI / Darstellung
 
 def set_dpi_awareness() -> bool:
-    """Am Mac nicht noetig: Bildschirmfotos kommen ohnehin in voller Pixelaufloesung."""
+    """Am Mac nicht nötig: Bildschirmfotos kommen ohnehin in voller Pixelauflösung."""
     return False
 
 
@@ -87,7 +87,7 @@ def is_session_locked() -> bool:
 
 
 def idle_seconds() -> float:
-    """Sekunden seit der letzten Maus-/Tastatureingabe (wie HIDIdleTime, ohne Eingabeueberwachungs-Freigabe)."""
+    """Sekunden seit der letzten Maus-/Tastatureingabe (wie HIDIdleTime, ohne Eingabeüberwachungs-Freigabe)."""
     try:
         import Quartz
 
@@ -123,7 +123,7 @@ def on_battery() -> bool:
         if not blob:
             return False
         try:
-            source = iokit.IOPSGetProvidingPowerSourceType(blob)   # gehoert dem Blob, nicht freigeben
+            source = iokit.IOPSGetProvidingPowerSourceType(blob)   # gehört dem Blob, nicht freigeben
             if not source:
                 return False
             buf = ctypes.create_string_buffer(64)
@@ -144,7 +144,7 @@ def resolved_path(path: Path) -> str | None:
 
 
 def container_shadow(path: Path, *, probe: bool = False) -> str | None:
-    """Unter Windows: Umleitung in einen MSIX-Container. Zeitspur laeuft am Mac nicht in einer Sandbox."""
+    """Unter Windows: Umleitung in einen MSIX-Container. Zeitspur läuft am Mac nicht in einer Sandbox."""
     return None
 
 
@@ -160,7 +160,7 @@ def _active_displays() -> list[int]:
 
 
 def monitors() -> list[dict]:
-    """Aktive Bildschirme in der Reihenfolge des Systems: left/top/width/height in Punkten, dazu Pixelgroesse."""
+    """Aktive Bildschirme in der Reihenfolge des Systems: left/top/width/height in Punkten, dazu Pixelgröße."""
     import Quartz
 
     result = []
@@ -176,8 +176,8 @@ def monitors() -> list[dict]:
 
 
 def monitor_layout() -> tuple[tuple[int, int, int, int], ...]:
-    """Lage aller Monitore (links, oben, rechts, unten) in Punkten. Aendert sich beim An- und Abstecken, bei
-    Aufloesung und Anordnung - billig genug, um es vor jeder Aufnahme zu pruefen."""
+    """Lage aller Monitore (links, oben, rechts, unten) in Punkten. Ändert sich beim An- und Abstecken, bei
+    Auflösung und Anordnung - billig genug, um es vor jeder Aufnahme zu prüfen."""
     try:
         return tuple((m["left"], m["top"], m["left"] + m["width"], m["top"] + m["height"]) for m in monitors())
     except Exception:
@@ -210,7 +210,7 @@ def window_list() -> list[dict]:
     try:
         _mark_private(result)
     except Exception:
-        log.debug("Private Fenster nicht pruefbar", exc_info=True)
+        log.debug("Private Fenster nicht prüfbar", exc_info=True)
     return result
 
 
@@ -263,7 +263,7 @@ _app_cache_lock = threading.Lock()
 
 
 def _app_info(pid: int, owner: str) -> tuple[str, str | None]:
-    """Programmname und Pfad (das .app-Paket, sonst die ausfuehrbare Datei) zu einer Prozess-Id."""
+    """Programmname und Pfad (das .app-Paket, sonst die ausführbare Datei) zu einer Prozess-Id."""
     with _app_cache_lock:
         hit = _app_cache.get((pid, owner))
     if hit is not None:
@@ -315,7 +315,7 @@ def _frontmost_pid() -> int:
 
 
 def foreground_window():
-    """Das vorderste Fenster der aktiven App (sonst das oberste gewoehnliche Fenster ueberhaupt)."""
+    """Das vorderste Fenster der aktiven App (sonst das oberste gewöhnliche Fenster überhaupt)."""
     try:
         windows = [w for w in window_list() if w["layer"] == NORMAL_LAYER and _is_content_window(w)]
     except Exception:
@@ -336,7 +336,7 @@ def foreground_window():
 
 
 def top_window_per_monitor(monitors: list[dict]) -> dict:
-    """Je Monitor (dict mit monitor_id/left/top/width/height) das oberste sichtbare gewoehnliche Fenster."""
+    """Je Monitor (dict mit monitor_id/left/top/width/height) das oberste sichtbare gewöhnliche Fenster."""
     from .winutil import assign_top_windows
 
     if not monitors:
@@ -353,11 +353,11 @@ COVER_MARGIN = 24   # Punkte: abgerundete Ecken und Schatten moderner Mac-Fenste
 
 
 def _cover_rect(w: dict) -> tuple[int, int, int, int] | None:
-    """Flaeche, die ein Fenster sicher verdeckt - oder None. Vorsichtig: nur gewoehnliche, betitelte, voll deckende
+    """Fläche, die ein Fenster sicher verdeckt - oder None. Vorsichtig: nur gewöhnliche, betitelte, voll deckende
     Fenster, nach innen verkleinert. Durchscheinende Seitenleisten erkennt macOS nicht; die eigentliche Sicherheit
     kommt am Mac aber ohnehin aus der Aufnahme selbst: ausgeschlossene Fenster nimmt ScreenCaptureKit gar nicht
-    erst auf (maccapture.grab_all). Das Schwaerzen zeigt nur, wo sie liegen - und faengt Fenster ab, die genau
-    waehrend der Aufnahme aufgehen."""
+    erst auf (maccapture.grab_all). Das Schwärzen zeigt nur, wo sie liegen - und fängt Fenster ab, die genau
+    während der Aufnahme aufgehen."""
     if w["layer"] != NORMAL_LAYER or w["alpha"] < 1.0 or not w["title"]:
         return None
     l, t, r, b = w["rect"]
@@ -366,7 +366,7 @@ def _cover_rect(w: dict) -> tuple[int, int, int, int] | None:
 
 
 def _excluded_selection(is_excluded):
-    """(Fensterliste, ausgeschlossene Ids). Eigene Fenster ohne Titel (Menues, Vorschlagslisten, Blaetter,
+    """(Fensterliste, ausgeschlossene Ids). Eigene Fenster ohne Titel (Menüs, Vorschlagslisten, Blätter,
     "Sichern unter") gelten als Teil des vordersten betitelten Fensters derselben App - ist das ausgeschlossen,
     sind sie es auch (wie GA_ROOTOWNER unter Windows)."""
     windows = [w for w in window_list() if _is_content_window(w)]
@@ -391,7 +391,7 @@ def _excluded_selection(is_excluded):
 
 
 def excluded_window_ids(is_excluded) -> set[int]:
-    """Fensternummern aller sichtbaren ausgeschlossenen Fenster samt ihrer Popups (fuer ScreenCaptureKit)."""
+    """Fensternummern aller sichtbaren ausgeschlossenen Fenster samt ihrer Popups (für ScreenCaptureKit)."""
     try:
         return _excluded_selection(is_excluded)[1]
     except Exception:
@@ -400,7 +400,7 @@ def excluded_window_ids(is_excluded) -> set[int]:
 
 
 def excluded_window_rects(is_excluded) -> list[tuple[int, int, int, int]]:
-    """Bildschirmrechtecke (Punkte), die geschwaerzt werden muessen - ohne die Teile, die betitelte Fenster davor
+    """Bildschirmrechtecke (Punkte), die geschwärzt werden müssen - ohne die Teile, die betitelte Fenster davor
     sicher verdecken. Siehe winutil.excluded_window_rects."""
     from .winutil import subtract_rects
 
@@ -431,7 +431,7 @@ def screen_capture_allowed() -> bool:
 
 def request_screen_capture_access() -> bool:
     """Bittet macOS um die Freigabe: Beim ersten Mal erscheint der Systemdialog, und Zeitspur steht danach in den
-    Systemeinstellungen in der Liste - man muss es dort nur noch einschalten, nicht von Hand hinzufuegen. Laeuft
+    Systemeinstellungen in der Liste - man muss es dort nur noch einschalten, nicht von Hand hinzufügen. Läuft
     im Hauptthread (aus einem Nebenthread ignoriert macOS die Anfrage). Wirksam erst nach einem Neustart."""
     def ask() -> bool:
         try:
@@ -454,14 +454,14 @@ def request_screen_capture_access() -> bool:
 
 
 def open_screen_capture_settings() -> None:
-    """Freigabe anfragen und die Systemeinstellungen direkt bei "Bildschirm- & Systemaudioaufnahme" oeffnen."""
-    from . import winutil   # ueber winutil, damit Tests (und ihre Sperre gegen echtes Oeffnen) greifen
+    """Freigabe anfragen und die Systemeinstellungen direkt bei "Bildschirm- & Systemaudioaufnahme" öffnen."""
+    from . import winutil   # über winutil, damit Tests (und ihre Sperre gegen echtes Öffnen) greifen
 
     winutil.request_screen_capture_access()
     winutil.open_external(SCREEN_CAPTURE_SETTINGS_URL)
 
 
-# --------------------------------------------------------------------------- Prioritaeten
+# --------------------------------------------------------------------------- Prioritäten
 
 QOS_CLASS_UTILITY = 0x11
 QOS_CLASS_BACKGROUND = 0x09
@@ -504,8 +504,8 @@ _CS_DARWIN_USER_TEMP_DIR = 65537
 
 
 def _user_temp_dir() -> str:
-    """Der benutzereigene temporaere Ordner (/var/folders/.../T, nur fuer dieses Konto zugaenglich) - unabhaengig
-    von $TMPDIR. Sonst saehen sich zwei Instanzen mit verschiedenem $TMPDIR (Terminal, launchd) nicht."""
+    """Der benutzereigene temporäre Ordner (/var/folders/.../T, nur für dieses Konto zugänglich) - unabhängig
+    von $TMPDIR. Sonst sähen sich zwei Instanzen mit verschiedenem $TMPDIR (Terminal, launchd) nicht."""
     try:
         path = os.confstr(_CS_DARWIN_USER_TEMP_DIR)
         if path:
@@ -553,7 +553,7 @@ class _Event:
     def __init__(self, name: str):
         self.path = _runtime_path(name, ".sock")
         try:
-            os.unlink(self.path)    # Ueberbleibsel eines abgestuerzten Laufs - nur der Instanzhalter legt an
+            os.unlink(self.path)    # Überbleibsel eines abgestürzten Laufs - nur der Instanzhalter legt an
         except FileNotFoundError:
             pass
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -615,10 +615,10 @@ def close_handle(handle) -> None:
         pass
 
 
-# --------------------------------------------------------------------------- Oeffnen
+# --------------------------------------------------------------------------- Öffnen
 
 def open_external(target: str) -> None:
-    """Ordner im Finder, Datei oder https-Adresse im Standardprogramm oeffnen (Gegenstueck zu os.startfile)."""
+    """Ordner im Finder, Datei oder https-Adresse im Standardprogramm öffnen (Gegenstück zu os.startfile)."""
     import subprocess
 
     target = str(target)
@@ -634,7 +634,7 @@ def open_external(target: str) -> None:
 # --------------------------------------------------------------------------- Meldungen
 
 IDOK, IDCANCEL, IDRETRY, IDYES, IDNO = 1, 2, 4, 6, 7
-# Knopfsaetze wie bei MessageBoxW (flags & 0x0F): Beschriftung und Rueckgabewert, der erste ist die Vorgabe
+# Knopfsätze wie bei MessageBoxW (flags & 0x0F): Beschriftung und Rückgabewert, der erste ist die Vorgabe
 _BUTTONS = {
     0x00: (("OK", IDOK),),
     0x01: (("OK", IDOK), ("Abbrechen", IDCANCEL)),
@@ -648,14 +648,14 @@ def _buttons(flags: int):
 
 
 def message_box(text: str, title: str = "Zeitspur", flags: int = 0x40) -> int:
-    """Meldung wie MessageBoxW (MB_ICONERROR=0x10, MB_ICONWARNING=0x30, MB_ICONINFORMATION=0x40; Knoepfe MB_OK,
-    MB_OKCANCEL, MB_YESNO, MB_RETRYCANCEL) mit denselben Rueckgabewerten. Im Hauptthread als NSAlert, sonst ueber
-    osascript (blockiert nie die Oberflaeche)."""
+    """Meldung wie MessageBoxW (MB_ICONERROR=0x10, MB_ICONWARNING=0x30, MB_ICONINFORMATION=0x40; Knöpfe MB_OK,
+    MB_OKCANCEL, MB_YESNO, MB_RETRYCANCEL) mit denselben Rückgabewerten. Im Hauptthread als NSAlert, sonst über
+    osascript (blockiert nie die Oberfläche)."""
     if threading.current_thread() is threading.main_thread():
         try:
             return _alert(text, title, flags)
         except Exception:
-            log.debug("NSAlert nicht moeglich", exc_info=True)
+            log.debug("NSAlert nicht möglich", exc_info=True)
     return _osascript_dialog(text, title, flags)
 
 
@@ -704,7 +704,7 @@ def _osascript_dialog(text: str, title: str, flags: int) -> int:
 
 
 def ensure_window_on_screen(title: str) -> bool:
-    """Holt ein Fenster zurueck, das ausserhalb aller Bildschirme liegt (z. B. nach dem Abdocken).
+    """Holt ein Fenster zurück, das außerhalb aller Bildschirme liegt (z. B. nach dem Abdocken).
     Muss im Hauptthread laufen (AppKit); aus anderen Threads wird es dorthin weitergereicht."""
     if threading.current_thread() is not threading.main_thread():
         try:
@@ -731,8 +731,8 @@ def ensure_window_on_screen(title: str) -> bool:
             x = work.origin.x + max(0.0, (work.size.width - width) / 2)
             y = work.origin.y + max(0.0, (work.size.height - height) / 2)
             window.setFrame_display_(NSMakeRect(x, y, width, height), True)
-            log.info("Fenster lag ausserhalb der Bildschirme und wurde zurueckgeholt (%d,%d)", x, y)
+            log.info("Fenster lag außerhalb der Bildschirme und wurde zurückgeholt (%d,%d)", x, y)
             return True
     except Exception:
-        log.debug("Fensterposition konnte nicht geprueft werden", exc_info=True)
+        log.debug("Fensterposition konnte nicht geprüft werden", exc_info=True)
     return False

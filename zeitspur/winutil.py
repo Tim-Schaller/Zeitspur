@@ -823,7 +823,7 @@ def ensure_window_on_screen(title: str) -> bool:
 
 
 # --------------------------------------------------------------------------- Plattform-Weiche: macOS
-# Am Mac uebernimmt macutil dieselben Namen mit denselben Rueckgabeformen. Aufrufer importieren weiter winutil,
-# Tests ersetzen weiter winutil.<name>. Unter Windows bleibt alles oben Stehende unveraendert in Kraft.
+# Am Mac übernimmt macutil dieselben Namen mit denselben Rückgabeformen. Aufrufer importieren weiter winutil,
+# Tests ersetzen weiter winutil.<name>. Unter Windows bleibt alles oben Stehende unverändert in Kraft.
 if sys.platform == "darwin":
     from .macutil import *  # noqa: E402,F401,F403

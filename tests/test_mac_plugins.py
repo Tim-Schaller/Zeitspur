@@ -1,4 +1,4 @@
-"""Plugins am Mac: Windows-Plugins sind ausgeblendet, die uebrigen laufen - Zugangsdaten im Schluesselbund."""
+"""Plugins am Mac: Windows-Plugins sind ausgeblendet, die übrigen laufen - Zugangsdaten im Schlüsselbund."""
 import sys
 
 import pytest
@@ -30,7 +30,7 @@ def test_windows_plugins_in_der_konfiguration_werden_ignoriert():
 
 
 def test_angebotene_plugins_lassen_sich_beschreiben_ohne_windows_module():
-    """describe() und unavailable_reason() duerfen am Mac nichts aus Windows (winreg, win32com ...) laden."""
+    """describe() und unavailable_reason() dürfen am Mac nichts aus Windows (winreg, win32com ...) laden."""
     cfg = Config()
     for p in plugins.offered():
         info = p.describe(cfg)
@@ -82,7 +82,7 @@ def test_zugangsdaten_von_teams_und_dawarich_liegen_im_schluesselbund(data_dir):
 
 
 def test_https_prueft_mit_dem_zertifikatsspeicher_von_macos():
-    """Wie unter Windows (truststore): Kette und Hostname werden geprueft, hier ueber die Mac-Systempruefung."""
+    """Wie unter Windows (truststore): Kette und Hostname werden geprüft, hier über die Mac-Systemprüfung."""
     import ssl
 
     import truststore

@@ -297,7 +297,7 @@ def ensure_data_dir(path: Path | None = None) -> Path:
     d = path or data_dir()
     d.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
-        # Nur fuer dieses Benutzerkonto lesbar; Protokolle liegen am Mac unter ~/Library/Logs/Zeitspur
+        # Nur für dieses Benutzerkonto lesbar; Protokolle liegen am Mac unter ~/Library/Logs/Zeitspur
         os.chmod(d, 0o700)
         (logs_dir() if path is None else d / "logs").mkdir(parents=True, exist_ok=True)
         return d

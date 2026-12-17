@@ -1,4 +1,4 @@
-"""Texterkennung am Mac (macocr.VisionEngine): Ergebnis im Format von OcrResult, Absaetze, Sprachen, Abbruch."""
+"""Texterkennung am Mac (macocr.VisionEngine): Ergebnis im Format von OcrResult, Absätze, Sprachen, Abbruch."""
 import io
 import os
 import sys
@@ -43,7 +43,7 @@ def test_zeilen_werden_zu_absaetzen():
     lines = [
         ("Besprechung um 10:00 Uhr", 1.0, (0.02, 0.90, 0.4, 0.03)),
         ("mit der Beispiel GmbH", 0.5, (0.02, 0.86, 0.3, 0.03)),          # direkt darunter: gleicher Absatz
-        ("Zweiter Block weiter unten", 1.0, (0.02, 0.60, 0.4, 0.03)),     # grosse Luecke: neuer Absatz
+        ("Zweiter Block weiter unten", 1.0, (0.02, 0.60, 0.4, 0.03)),     # große Lücke: neuer Absatz
         ("Seitenleiste", 1.0, (0.70, 0.92, 0.2, 0.03)),                   # wieder oben: neue Spalte
         ("unsicher", 0.3, (0.70, 0.88, 0.2, 0.03)),                       # unter der Mindestkonfidenz
     ]
@@ -70,7 +70,7 @@ def test_vision_erkennt_text_ohne_bilddateien():
     assert engine.available() and engine.version().startswith("Apple Vision")
     result = engine.recognize(png)
     assert "Beispiel GmbH" in result.text and "Mustermann" in result.text and "weekly report" in result.text
-    assert "\n\n" in result.text                                          # zwei Absaetze
+    assert "\n\n" in result.text                                          # zwei Absätze
     assert result.words >= 15 and result.confidence and result.confidence > 40
     assert set(os.listdir(tmp)) - before == set()
 

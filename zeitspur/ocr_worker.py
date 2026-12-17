@@ -26,8 +26,8 @@ BACKLOG_INTERVAL = 5.0       # Sekunden zwischen zwei Nachhol-Versuchen bei leer
 BACKLOG_MIN_AGE_MS = 20_000  # frische Eintraege stecken evtl. noch in der Queue eines anderen Pfads
 BATTERY_CHECK_INTERVAL = 15.0  # Sekunden zwischen zwei Pruefungen, ob das Netzteil wieder dran ist
 MAX_COOLDOWN = 60.0          # Obergrenze der Drosselpause (z. B. nach einem Timeout)
-# Mac: Energie zuerst - war der Rueckstand in der Datenbank leer, erst nach einer Minute wieder nachsehen (jede
-# Abfrage entschluesselt Datenbankseiten). Neue Aufnahmen kommen ohnehin ueber die Queue.
+# Mac: Energie zuerst - war der Rückstand in der Datenbank leer, erst nach einer Minute wieder nachsehen (jede
+# Abfrage entschlüsselt Datenbankseiten). Neue Aufnahmen kommen ohnehin über die Queue.
 MAC = sys.platform == "darwin"
 BACKLOG_IDLE_INTERVAL = 60.0
 

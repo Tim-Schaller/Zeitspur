@@ -357,7 +357,7 @@ class Bridge:
         if sys.platform == "darwin":
             from .. import winutil
 
-            info["platform"] = "mac"     # nur Texte der Oberflaeche (Menueleiste statt Infobereich ...)
+            info["platform"] = "mac"     # nur Texte der Oberfläche (Menüleiste statt Infobereich ...)
             info["screen_capture_allowed"] = bool(winutil.screen_capture_allowed())
         if info["ready"]:
             info["stats"] = app.status_summary()
@@ -662,7 +662,7 @@ class Bridge:
         return True
 
     def request_screen_capture(self) -> bool:
-        """Mac: Freigabe fuer Bildschirmaufnahmen anfragen und die passende Seite der Systemeinstellungen oeffnen."""
+        """Mac: Freigabe für Bildschirmaufnahmen anfragen und die passende Seite der Systemeinstellungen öffnen."""
         if sys.platform != "darwin":
             return False
         from .. import winutil

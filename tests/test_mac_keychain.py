@@ -1,7 +1,7 @@
-"""Schluesselbund-Schutz am Mac (mackeychain): Rundreise, Zweckbindung, festgenagelte Werte.
+"""Schlüsselbund-Schutz am Mac (mackeychain): Rundreise, Zweckbindung, festgenagelte Werte.
 
-Laeuft auf jedem System mit einem Schluesselbund im Arbeitsspeicher; nur der letzte Test spricht den echten
-Schluesselbund an - am Mac und nur auf ausdruecklichen Wunsch (ZEITSPUR_TEST_KEYCHAIN=1)."""
+Läuft auf jedem System mit einem Schlüsselbund im Arbeitsspeicher; nur der letzte Test spricht den echten
+Schlüsselbund an - am Mac und nur auf ausdrücklichen Wunsch (ZEITSPUR_TEST_KEYCHAIN=1)."""
 import hashlib
 import os
 import sys
@@ -27,7 +27,7 @@ def _fingerprint(value) -> str:
 
 
 def test_mac_werte_aendern_sich_nie():
-    """Wie test_protocol.py fuer Windows: sonst sind Schluessel und Zugangsdaten am Mac unlesbar."""
+    """Wie test_protocol.py für Windows: sonst sind Schlüssel und Zugangsdaten am Mac unlesbar."""
     assert {
         "service": _fingerprint(mackeychain.SERVICE),
         "account": _fingerprint(mackeychain.ACCOUNT),
@@ -71,7 +71,7 @@ def test_fehlender_schutzschluessel_wird_nicht_neu_angelegt(keychain, monkeypatc
     monkeypatch.setattr(mackeychain, "_master_cache", None)
     with pytest.raises(crypto.KeyProtectionError, match="fehlt"):
         mackeychain.unprotect(blob, b"Z")
-    assert keychain.items == {}   # Entschluesseln legt nie einen neuen Schluessel an
+    assert keychain.items == {}   # Entschlüsseln legt nie einen neuen Schlüssel an
 
 
 def test_gleichzeitiges_anlegen_ergibt_einen_schluessel(keychain):
@@ -95,7 +95,7 @@ def test_gleichzeitiges_anlegen_ergibt_einen_schluessel(keychain):
 
 
 def test_anderer_prozess_war_schneller(keychain, monkeypatch):
-    """SecItemAdd meldet 'gibt es schon': dann gilt der vorhandene Schluessel, nicht der eigene."""
+    """SecItemAdd meldet 'gibt es schon': dann gilt der vorhandene Schlüssel, nicht der eigene."""
     other = os.urandom(32)
     real_add = keychain.add
 
@@ -118,7 +118,7 @@ def test_gesperrter_schluesselbund_meldet_sich_klar(monkeypatch):
         mackeychain.protect(b"x", b"Z")
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="Schluesselbund nur am Mac")
+@pytest.mark.skipif(sys.platform != "darwin", reason="Schlüsselbund nur am Mac")
 def test_crypto_und_zugangsdaten_laufen_am_mac_ueber_den_schluesselbund(keychain, data_dir):
     key = crypto.load_or_create_key(data_dir / "key.bin")
     raw = (data_dir / "key.bin").read_bytes()
@@ -129,15 +129,15 @@ def test_crypto_und_zugangsdaten_laufen_am_mac_ueber_den_schluesselbund(keychain
     stored = credentials.path("langdock").read_bytes()
     assert b"token-0123456789abcdef" not in stored
     assert credentials.load("langdock") == {"token": "token-0123456789abcdef"}
-    # Zweckbindung: die Zugangsdaten eines Plugins sind nicht als Datenbankschluessel lesbar
+    # Zweckbindung: die Zugangsdaten eines Plugins sind nicht als Datenbankschlüssel lesbar
     with pytest.raises(crypto.KeyProtectionError):
         crypto.unprotect_key(stored)
 
 
 @pytest.mark.skipif(sys.platform != "darwin" or os.environ.get("ZEITSPUR_TEST_KEYCHAIN") != "1",
-                    reason="echter Schluesselbund nur am Mac und nur mit ZEITSPUR_TEST_KEYCHAIN=1")
+                    reason="echter Schlüsselbund nur am Mac und nur mit ZEITSPUR_TEST_KEYCHAIN=1")
 def test_echter_schluesselbund_mit_eigenem_testeintrag(monkeypatch):
-    """Legt einen Eintrag unter einem eigenen Dienstnamen an und raeumt ihn wieder weg - Zeitspur selbst bleibt unberuehrt."""
+    """Legt einen Eintrag unter einem eigenen Dienstnamen an und räumt ihn wieder weg - Zeitspur selbst bleibt unberührt."""
     service = "Zeitspur-Test"
     store = mackeychain._SystemKeychain()
     store.delete(service, mackeychain.ACCOUNT)

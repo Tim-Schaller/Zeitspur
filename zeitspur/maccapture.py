@@ -1,13 +1,13 @@
-"""Bildschirmfotos am Mac ueber ScreenCaptureKit (statt mss) - sparsam im Energieverbrauch.
+"""Bildschirmfotos am Mac über ScreenCaptureKit (statt mss) - sparsam im Energieverbrauch.
 
-mss nutzt am Mac CGWindowListCreateImage: Apple hat das abgekuendigt, es liefert nur Punkt- statt Pixelaufloesung
+mss nutzt am Mac CGWindowListCreateImage: Apple hat das abgekündigt, es liefert nur Punkt- statt Pixelauflösung
 und ohne Bildschirmaufnahme-Freigabe still ein Bild mit nichts als dem Hintergrund. ScreenCaptureKit liefert jede
-gewuenschte Groesse direkt aus der Grafikeinheit und kann ausgeschlossene Fenster gar nicht erst aufnehmen: Sie
-fehlen im Bild, noch bevor capture.py die Stelle schwaerzt.
+gewünschte Größe direkt aus der Grafikeinheit und kann ausgeschlossene Fenster gar nicht erst aufnehmen: Sie
+fehlen im Bild, noch bevor capture.py die Stelle schwärzt.
 
-Energie: Die Aufnahme fragt meist nur ein Vorschaubild in Vergleichsgroesse an (160 px breit, skaliert die
-Grafikeinheit) - Vollbilder nur, wenn sich etwas geaendert hat (capture.CaptureLoop._capture_two_stage). Die Liste
-der Bildschirme und Fenster (SCShareableContent) wird nur neu gelesen, wenn sich die Monitore aendern oder ein
+Energie: Die Aufnahme fragt meist nur ein Vorschaubild in Vergleichsgröße an (160 px breit, skaliert die
+Grafikeinheit) - Vollbilder nur, wenn sich etwas geändert hat (capture.CaptureLoop._capture_two_stage). Die Liste
+der Bildschirme und Fenster (SCShareableContent) wird nur neu gelesen, wenn sich die Monitore ändern oder ein
 neues ausgeschlossenes Fenster auftaucht.
 
 Ohne Freigabe wird nie aufgenommen (ScreenCapturePermissionError) - kein leeres Bild landet in der Datenbank.
@@ -61,7 +61,7 @@ def _shareable_content():
 
 
 class _ContentCache:
-    """SCDisplay-/SCWindow-Objekte, bis sich Monitore oder die auszuschliessenden Fenster aendern."""
+    """SCDisplay-/SCWindow-Objekte, bis sich Monitore oder die auszuschließenden Fenster ändern."""
 
     def __init__(self):
         self.layout: tuple | None = None
@@ -92,7 +92,7 @@ _BYTE_ORDER_32_LITTLE = 2 << 12
 
 
 def _raw_mode(bitmap_info: int, bits_per_pixel: int) -> str | None:
-    """PIL-Rohformat fuer die Bytes eines CGImage, oder None, wenn das Bild erst umgezeichnet werden muss."""
+    """PIL-Rohformat für die Bytes eines CGImage, oder None, wenn das Bild erst umgezeichnet werden muss."""
     if bits_per_pixel != 32:
         return None
     alpha = bitmap_info & _ALPHA_MASK
@@ -109,7 +109,7 @@ def _raw_mode(bitmap_info: int, bits_per_pixel: int) -> str | None:
 
 
 def cgimage_to_pil(cgimage) -> Image.Image:
-    """CGImage -> PIL RGB, ohne Umweg ueber Bilddateien."""
+    """CGImage -> PIL RGB, ohne Umweg über Bilddateien."""
     import Quartz
 
     width, height = Quartz.CGImageGetWidth(cgimage), Quartz.CGImageGetHeight(cgimage)
@@ -133,10 +133,10 @@ def _redraw_bgrx(cgimage, width: int, height: int):
 
 
 def output_size(mon: dict, width: int | None, max_width: int) -> tuple[int, int]:
-    """Bildgroesse in Pixeln. `width` gesetzt: genau so breit (Vorschaubild fuer den Vergleich). Sonst so viel,
+    """Bildgröße in Pixeln. `width` gesetzt: genau so breit (Vorschaubild für den Vergleich). Sonst so viel,
     wie Speichern und Texterkennung brauchen: mindestens ein Pixel je Punkt (so scharf wie ein Bildschirm ohne
-    Retina), hoechstens die echte Pixelzahl, und nicht mehr als max_width, wenn das schon reicht. Ein Retina-Bild in
-    voller Aufloesung waere 2,5-mal so gross und muesste fuer die Datenbank ohnehin verkleinert werden."""
+    Retina), höchstens die echte Pixelzahl, und nicht mehr als max_width, wenn das schon reicht. Ein Retina-Bild in
+    voller Auflösung wäre 2,5-mal so groß und müsste für die Datenbank ohnehin verkleinert werden."""
     pw, ph = mon["width"], mon["height"]
     native = mon.get("pixel_width") or pw
     if width is None:
@@ -164,7 +164,7 @@ def _screenshot(display, excluded_windows: list, size: tuple[int, int], *, thumb
 
 def grab_all(monitors: list[dict], exclude_ids=frozenset(), *, width: int | None = None,
              max_width: int = 1920) -> list[tuple[int, dict, Image.Image]]:
-    """Ein Bildschirmfoto je Monitor (Eintraege aus macutil.monitors(), mit "monitor_id" oder in der Reihenfolge
+    """Ein Bildschirmfoto je Monitor (Einträge aus macutil.monitors(), mit "monitor_id" oder in der Reihenfolge
     1, 2 ...). `exclude_ids`: Fensternummern, die ScreenCaptureKit gar nicht erst aufnimmt. `width`: Vorschaubild
     in dieser Breite, sonst siehe output_size. Ohne Freigabe: ScreenCapturePermissionError, nie ein leeres Bild."""
     from . import macutil
@@ -181,7 +181,7 @@ def grab_all(monitors: list[dict], exclude_ids=frozenset(), *, width: int | None
             for pos, mon in enumerate(monitors, start=1):
                 display = content.displays.get(mon["display_id"])
                 if display is None:
-                    continue    # gerade abgesteckt - der naechste Durchlauf liest die Monitore neu ein
+                    continue    # gerade abgesteckt - der nächste Durchlauf liest die Monitore neu ein
                 size = output_size(mon, width, max_width)
                 image = cgimage_to_pil(_screenshot(display, excluded, size, thumbnail=width is not None))
                 result.append((mon.get("monitor_id", pos), {k: mon[k] for k in ("left", "top", "width", "height")},

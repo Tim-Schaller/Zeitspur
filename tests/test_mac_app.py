@@ -1,4 +1,4 @@
-"""Programm am Mac: Menueleiste, Oeffnen, Schluesselbund-Sperre, Signale, Fensterstart."""
+"""Programm am Mac: Menüleiste, Öffnen, Schlüsselbund-Sperre, Signale, Fensterstart."""
 import sys
 import threading
 import uuid
@@ -12,7 +12,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Mac-Programmte
 
 
 def test_release_seite_oeffnet_nur_die_eigene_adresse(monkeypatch):
-    """Gegenstueck zu test_updater.test_release_seite_oeffnet_nur_die_eigene_adresse (dort os.startfile)."""
+    """Gegenstück zu test_updater.test_release_seite_oeffnet_nur_die_eigene_adresse (dort os.startfile)."""
     from zeitspur import updater
     from zeitspur.app import App
 
@@ -50,7 +50,7 @@ def test_open_external_lehnt_optionen_ab():
 
 
 def test_gesperrter_schluesselbund_legt_nichts_beiseite(monkeypatch, data_dir):
-    """Ist der Schluesselbund gesperrt oder der Zugriff abgelehnt, sind die Daten in Ordnung: kein Neuanfang."""
+    """Ist der Schlüsselbund gesperrt oder der Zugriff abgelehnt, sind die Daten in Ordnung: kein Neuanfang."""
     from zeitspur import app as app_mod
     from zeitspur import mackeychain
     from zeitspur.config import Config
@@ -78,7 +78,7 @@ def test_gesperrter_schluesselbund_legt_nichts_beiseite(monkeypatch, data_dir):
 
 
 def test_zweite_instanz_zeigt_das_fenster_der_ersten(monkeypatch):
-    """--show einer zweiten Instanz kommt ueber das Anzeige-Signal bei der laufenden an."""
+    """--show einer zweiten Instanz kommt über das Anzeige-Signal bei der laufenden an."""
     from zeitspur import app as app_mod
 
     name = f"Local\\Zeitspur.Test.{uuid.uuid4().hex[:8]}"
@@ -104,14 +104,14 @@ def test_zweite_instanz_zeigt_das_fenster_der_ersten(monkeypatch):
 
 def test_menueleisten_symbol_ohne_animation():
     """Schablonen-Bilder wie die Systemsymbole: je Zustand ein Standbild, 1x und Retina - nie ein Takt, der die
-    Menueleiste neu zeichnen liesse."""
+    Menüleiste neu zeichnen ließe."""
     from zeitspur import macicons, macmenubar
 
     for glyph in macicons.GLYPHS:
         for px in (18, 36):
             img = macicons.draw_glyph(glyph, px)
             assert img.size == (px, px) and img.mode == "RGBA"
-            assert {p[:3] for p in img.get_flattened_data()} == {(0, 0, 0)}       # nur Deckkraft, macOS faerbt
+            assert {p[:3] for p in img.get_flattened_data()} == {(0, 0, 0)}       # nur Deckkraft, macOS färbt
             assert img.getpixel((0, 0))[3] == 0 and img.getpixel((px // 2, px // 2))[3] > 0 or glyph == "paused"
         ns = macmenubar.icon_image(glyph)
         assert ns.isTemplate() and tuple(ns.size()) == (18.0, 18.0) and len(ns.representations()) == 2
@@ -206,7 +206,7 @@ def test_fenster_kommt_beim_zeigen_nach_vorne(monkeypatch):
 
 
 def test_bruecke_zur_oberflaeche_ohne_eval(monkeypatch):
-    """WebKit haelt die CSP der Oberflaeche streng ein (kein eval). Die gepinnte pywebview-Fassung muss sich
+    """WebKit hält die CSP der Oberfläche streng ein (kein eval). Die gepinnte pywebview-Fassung muss sich
     anpassen lassen - sonst bliebe das Fenster leer (am Mac beobachtet: keine Ersteinrichtung)."""
     from pathlib import Path
 

@@ -643,7 +643,7 @@ def is_claude_desktop_exe(path: str | None) -> bool:
 
 
 def is_claude_desktop_app(path: str | None) -> bool:
-    """Mac: Gehoert diese Programmdatei zu Claude Desktop (Claude.app)? Claude Code heisst "claude" und zaehlt nicht."""
+    """Mac: Gehört diese Programmdatei zu Claude Desktop (Claude.app)? Claude Code heißt "claude" und zählt nicht."""
     return (path or "").endswith("/Claude.app/Contents/MacOS/Claude")
 
 

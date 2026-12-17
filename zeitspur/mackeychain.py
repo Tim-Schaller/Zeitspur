@@ -1,16 +1,16 @@
-"""Schutz von Datenbankschluessel und Zugangsdaten am Mac: Schluesselbund statt DPAPI.
+"""Schutz von Datenbankschlüssel und Zugangsdaten am Mac: Schlüsselbund statt DPAPI.
 
-Unter Windows bindet DPAPI key.bin und die Zugangsdaten-Dateien an das Benutzerkonto. Am Mac uebernimmt das ein
-Schutzschluessel (256 Bit, zufaellig) im Anmelde-Schluesselbund des Benutzers (Dienst "Zeitspur"). Mit ihm
-verschluesselt Zeitspur dieselben Dateien per AES-256-GCM; die Zweckkennung - unter Windows die DPAPI-Zusatzentropie,
-z. B. crypto.ENTROPY - geht als zusaetzlich authentifizierte Daten ein. Ein Blob laesst sich so keinem anderen Zweck
+Unter Windows bindet DPAPI key.bin und die Zugangsdaten-Dateien an das Benutzerkonto. Am Mac übernimmt das ein
+Schutzschlüssel (256 Bit, zufällig) im Anmelde-Schlüsselbund des Benutzers (Dienst "Zeitspur"). Mit ihm
+verschlüsselt Zeitspur dieselben Dateien per AES-256-GCM; die Zweckkennung - unter Windows die DPAPI-Zusatzentropie,
+z. B. crypto.ENTROPY - geht als zusätzlich authentifizierte Daten ein. Ein Blob lässt sich so keinem anderen Zweck
 unterschieben, und auf der Platte liegt nie etwas im Klartext.
 
-Der Eintrag wird nicht ueber iCloud abgeglichen: Eine kopierte Datei ist auf einem anderen Mac nicht lesbar (wie bei
-DPAPI). Ohne Rueckfrage darf ihn nur das Programm lesen, das ihn angelegt hat; jedes andere fragt macOS erst nach.
+Der Eintrag wird nicht über iCloud abgeglichen: Eine kopierte Datei ist auf einem anderen Mac nicht lesbar (wie bei
+DPAPI). Ohne Rückfrage darf ihn nur das Programm lesen, das ihn angelegt hat; jedes andere fragt macOS erst nach.
 
-Die Windows-Werte (DPAPI-Entropien) bleiben unberuehrt. Die Mac-Werte hier sind ebenso festgenagelt
-(tests/test_mac_keychain.py): Aendern sie sich, sind Schluessel und Zugangsdaten unlesbar.
+Die Windows-Werte (DPAPI-Entropien) bleiben unberührt. Die Mac-Werte hier sind ebenso festgenagelt
+(tests/test_mac_keychain.py): Ändern sie sich, sind Schlüssel und Zugangsdaten unlesbar.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ SERVICE = "Zeitspur"
 ACCOUNT = "Schutzschlüssel"
 LABEL = "Zeitspur"
 DESCRIPTION = "Schützt Datenbankschlüssel und Zugangsdaten von Zeitspur"
-BLOB_MAGIC = b"ZSKC1"          # Zeitspur-Schluesselbund-Blob, Version 1: MAGIC | Nonce (12) | Chiffrat mit Tag
+BLOB_MAGIC = b"ZSKC1"          # Zeitspur-Schlüsselbund-Blob, Version 1: MAGIC | Nonce (12) | Chiffrat mit Tag
 MASTER_KEY_BYTES = 32
 NONCE_BYTES = 12
 
@@ -41,7 +41,7 @@ ERR_SEC_AUTH_FAILED = -25293
 
 
 class KeychainUnavailable(KeyProtectionError):
-    """Der Schluesselbund verweigert den Zugriff (gesperrt, abgelehnt) - die Daten selbst sind nicht beschaedigt."""
+    """Der Schlüsselbund verweigert den Zugriff (gesperrt, abgelehnt) - die Daten selbst sind nicht beschädigt."""
 
 
 def _status_text(status: int) -> str:
@@ -53,7 +53,7 @@ def _status_text(status: int) -> str:
 
 
 class _SystemKeychain:
-    """Generisches Passwort im Anmelde-Schluesselbund (Security.framework ueber pyobjc)."""
+    """Generisches Passwort im Anmelde-Schlüsselbund (Security.framework über pyobjc)."""
 
     @staticmethod
     def _query(service: str, account: str) -> dict:
@@ -103,17 +103,17 @@ class _SystemKeychain:
         return True
 
 
-# Austauschbar fuer Tests (tests/conftest.py ersetzt ihn am Mac durch einen Speicher im Arbeitsspeicher):
-# Tests duerfen den echten Schluesselbund so wenig anfassen wie den echten Datenordner.
+# Austauschbar für Tests (tests/conftest.py ersetzt ihn am Mac durch einen Speicher im Arbeitsspeicher):
+# Tests dürfen den echten Schlüsselbund so wenig anfassen wie den echten Datenordner.
 _store = _SystemKeychain()
-# Probelaeufe neben einer echten Installation (tools/, Abnahme) koennen einen eigenen Eintrag nehmen
+# Probeläufe neben einer echten Installation (tools/, Abnahme) können einen eigenen Eintrag nehmen
 _service = os.environ.get("ZEITSPUR_KEYCHAIN_SERVICE") or SERVICE
 _lock = threading.Lock()
 _master_cache: bytes | None = None
 
 
 def master_key(*, create: bool) -> bytes | None:
-    """Der Schutzschluessel aus dem Schluesselbund; mit create=True wird er beim ersten Mal angelegt."""
+    """Der Schutzschlüssel aus dem Schlüsselbund; mit create=True wird er beim ersten Mal angelegt."""
     global _master_cache
     with _lock:
         if _master_cache is not None:
@@ -124,7 +124,7 @@ def master_key(*, create: bool) -> bytes | None:
             if _store.add(_service, ACCOUNT, fresh):
                 log.info("Neuer Schutzschlüssel im Schlüsselbund angelegt")
                 key = fresh
-            else:   # ein anderer Prozess war schneller - dessen Schluessel gilt
+            else:   # ein anderer Prozess war schneller - dessen Schlüssel gilt
                 key = _store.get(_service, ACCOUNT)
         if key is None:
             return None
@@ -135,7 +135,7 @@ def master_key(*, create: bool) -> bytes | None:
 
 
 def protect(data: bytes, purpose: bytes) -> bytes:
-    """Verschluesselt `data` fuer diesen Benutzer; `purpose` (die Zweckkennung) muss beim Entschluesseln gleich sein."""
+    """Verschlüsselt `data` für diesen Benutzer; `purpose` (die Zweckkennung) muss beim Entschlüsseln gleich sein."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
     key = master_key(create=True)

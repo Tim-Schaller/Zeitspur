@@ -172,7 +172,7 @@ class OpenBlock:
 
 class _CostLog:
     """Mac: misst den Aufwand der Aufnahme (CPU-Zeit dieses Threads je Takt, Vollbilder) und schreibt ihn alle
-    COST_LOG_S Sekunden ins Protokoll - so laesst sich der Energiebedarf im Alltag nachpruefen. Kostet selbst nur
+    COST_LOG_S Sekunden ins Protokoll - so lässt sich der Energiebedarf im Alltag nachprüfen. Kostet selbst nur
     zwei Uhrzeitabfragen je Takt."""
 
     def __init__(self, loop: "CaptureLoop"):
@@ -200,7 +200,7 @@ class _CostLog:
 class CaptureLoop(threading.Thread):
     """Erfassungs-Thread. Zustand fuer das Tray ueber `state` bzw. on_state-Callback."""
 
-    # Am Mac zweistufig und energiesparend (siehe _capture_two_stage); unter Windows wie immer einstufig ueber mss
+    # Am Mac zweistufig und energiesparend (siehe _capture_two_stage); unter Windows wie immer einstufig über mss
     TWO_STAGE = sys.platform == "darwin"
     BATTERY_INTERVAL_FACTOR = 2      # Mac im Akkubetrieb: halber Takt
     COST_LOG_S = 600                 # Mac: so oft eine Zeile zum Aufwand der Aufnahme ins Protokoll
@@ -371,15 +371,15 @@ class CaptureLoop(threading.Thread):
             raise RuntimeError(f"Screenshot fehlgeschlagen: {e}") from e
 
     def _screenshots_mac(self) -> list[tuple[int, dict, Image.Image]]:
-        """Am Mac: ScreenCaptureKit statt mss. Ausgeschlossene Fenster nimmt es gar nicht erst auf; geschwaerzt wird
-        trotzdem wie unter Windows (auch Fenster, die erst waehrend der Aufnahme aufgehen)."""
+        """Am Mac: ScreenCaptureKit statt mss. Ausgeschlossene Fenster nimmt es gar nicht erst auf; geschwärzt wird
+        trotzdem wie unter Windows (auch Fenster, die erst während der Aufnahme aufgehen)."""
         from . import maccapture
 
         monitors = winutil.monitors()
         layout = tuple((m["left"], m["top"], m["left"] + m["width"], m["top"] + m["height"]) for m in monitors)
         if self._layout and layout != self._layout:
-            log.info("Monitore geaendert (%d statt %d) - Aufnahme liest sie neu ein", len(layout), len(self._layout))
-            self._close_blocks()   # die Nummern gehoeren jetzt womoeglich zu anderen Bildschirmen
+            log.info("Monitore geändert (%d statt %d) - Aufnahme liest sie neu ein", len(layout), len(self._layout))
+            self._close_blocks()   # die Nummern gehören jetzt womöglich zu anderen Bildschirmen
         self._layout = layout
         return maccapture.grab_all(monitors, winutil.excluded_window_ids(self.is_excluded),
                                    max_width=self.cfg.max_image_width)
@@ -434,7 +434,7 @@ class CaptureLoop(threading.Thread):
 
     # ---- Mac: zweistufig und energiesparend -------------------------------
     def _grab(self, monitors: list[dict], *, thumbnail: bool) -> list[tuple[int, dict, Image.Image]]:
-        """Bildschirmfotos ueber ScreenCaptureKit - als Vorschaubild in Vergleichsbreite oder in Speichergroesse.
+        """Bildschirmfotos über ScreenCaptureKit - als Vorschaubild in Vergleichsbreite oder in Speichergröße.
         Ausgeschlossene Fenster nimmt ScreenCaptureKit gar nicht erst auf."""
         from . import maccapture
 
@@ -442,23 +442,23 @@ class CaptureLoop(threading.Thread):
                                    width=self._diff.width if thumbnail else None, max_width=self.cfg.max_image_width)
 
     def _capture_two_stage(self, fg: winutil.WindowInfo | None, now_ms: int) -> None:
-        """Wie _capture_all, aber in zwei Stufen, weil am Mac Energie vor allem anderen zaehlt:
+        """Wie _capture_all, aber in zwei Stufen, weil am Mac Energie vor allem anderen zählt:
 
-        1. Je Monitor nur ein Vorschaubild in Vergleichsgroesse (160 px breit; verkleinert hat schon die
-           Grafikeinheit). Geschwaerzt wird es wie jedes Bild VOR dem Vergleich.
-        2. Nur Monitore mit neuem Inhalt, neuem Fenster oder zu altem Block werden in Speichergroesse
-           aufgenommen, geschwaerzt, kodiert und - am Netzteil - an die Texterkennung gegeben.
+        1. Je Monitor nur ein Vorschaubild in Vergleichsgröße (160 px breit; verkleinert hat schon die
+           Grafikeinheit). Geschwärzt wird es wie jedes Bild VOR dem Vergleich.
+        2. Nur Monitore mit neuem Inhalt, neuem Fenster oder zu altem Block werden in Speichergröße
+           aufgenommen, geschwärzt, kodiert und - am Netzteil - an die Texterkennung gegeben.
 
-        Meist aendert sich zwischen zwei Takten nichts: Dann kostet ein Takt ein paar Millisekunden statt eines
+        Meist ändert sich zwischen zwei Takten nichts: Dann kostet ein Takt ein paar Millisekunden statt eines
         Vollbilds mit Umrechnung. Im Akkubetrieb mit pausierter Texterkennung wird das Graustufen-PNG gar nicht
         erst erzeugt; die Texterkennung holt den Eintrag am Netzteil aus der Datenbank nach.
-        Fuer jede Stufe gilt wie immer: ausgeschlossene Fenster vor UND nach dem Bildschirmfoto ermitteln.
+        Für jede Stufe gilt wie immer: ausgeschlossene Fenster vor UND nach dem Bildschirmfoto ermitteln.
         """
         monitors = winutil.monitors()
         layout = tuple((m["left"], m["top"], m["left"] + m["width"], m["top"] + m["height"]) for m in monitors)
         if self._layout and layout != self._layout:
-            log.info("Monitore geaendert (%d statt %d) - Aufnahme liest sie neu ein", len(layout), len(self._layout))
-            self._close_blocks()   # die Nummern gehoeren jetzt womoeglich zu anderen Bildschirmen
+            log.info("Monitore geändert (%d statt %d) - Aufnahme liest sie neu ein", len(layout), len(self._layout))
+            self._close_blocks()   # die Nummern gehören jetzt womöglich zu anderen Bildschirmen
         self._layout = layout
         monitors = [{**m, "monitor_id": i} for i, m in enumerate(monitors, start=1)]
 
@@ -501,7 +501,7 @@ class CaptureLoop(threading.Thread):
                 if monitor_id not in due:
                     continue
                 small, process_name, title, exe_path = due[monitor_id]
-                # Schwaerzen, BEVOR das Bild gespeichert oder an die Texterkennung gegeben wird
+                # Schwärzen, BEVOR das Bild gespeichert oder an die Texterkennung gegeben wird
                 blacked += black_out(img, mon, hidden)
                 self._store_frame(monitor_id, img, small, now_ms, process_name, title, exe_path,
                                   submit_ocr=submit_ocr)

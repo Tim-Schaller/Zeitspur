@@ -1,14 +1,14 @@
-"""pywebview im WKWebView mit der Content-Security-Policy von Zeitspur vertraeglich machen (nur Mac).
+"""pywebview im WKWebView mit der Content-Security-Policy von Zeitspur verträglich machen (nur Mac).
 
-Die Oberflaeche erlaubt Skripte nur mit Nonce und kein eval (timeline_ui/index.html, Audit-Regel). WebView2 unter
-Windows laesst eingespielten Code trotzdem eval benutzen, WebKit nicht. pywebview braucht es an zwei Stellen:
-- api.js baut die Funktionen der Bruecke (window.pywebview.api.*) mit new Function - die CSP verweigert das,
-  die Bruecke fehlt, "pywebviewready" kommt nie, und die Oberflaeche bleibt leer stehen;
-- Window.evaluate_js packt jedes Skript in eval - darueber liefert pywebview auch die Antworten von Python an
-  die Oberflaeche zurueck (util.js_bridge_call).
-Statt die CSP aufzuweichen, baut Zeitspur die Bruecke hier ohne eval: dieselben Funktionen als gewoehnliche
-Closures, und evaluate_js fuehrt das Skript direkt aus wie run_js (WKWebView liefert den Wert des letzten
-Ausdrucks). Zeitspur selbst benutzt nur run_js. Geprueft fuer die gepinnte pywebview-Version (requirements.txt).
+Die Oberfläche erlaubt Skripte nur mit Nonce und kein eval (timeline_ui/index.html, Audit-Regel). WebView2 unter
+Windows lässt eingespielten Code trotzdem eval benutzen, WebKit nicht. pywebview braucht es an zwei Stellen:
+- api.js baut die Funktionen der Brücke (window.pywebview.api.*) mit new Function - die CSP verweigert das,
+  die Brücke fehlt, "pywebviewready" kommt nie, und die Oberfläche bleibt leer stehen;
+- Window.evaluate_js packt jedes Skript in eval - darüber liefert pywebview auch die Antworten von Python an
+  die Oberfläche zurück (util.js_bridge_call).
+Statt die CSP aufzuweichen, baut Zeitspur die Brücke hier ohne eval: dieselben Funktionen als gewöhnliche
+Closures, und evaluate_js führt das Skript direkt aus wie run_js (WKWebView liefert den Wert des letzten
+Ausdrucks). Zeitspur selbst benutzt nur run_js. Geprüft für die gepinnte pywebview-Version (requirements.txt).
 """
 from __future__ import annotations
 
@@ -35,12 +35,12 @@ API_CLOSURE = """      nestedObject[functionName] = (function (name) {
 def csp_safe_js(js_code: str) -> str:
     """Die Skripte von pywebview ohne new Function. ValueError, wenn die Stelle nicht (mehr) passt."""
     if js_code.count(API_NEW_FUNCTION) != 1:
-        raise ValueError("pywebview: unbekannte Fassung von api.js - Bruecke nicht anpassbar")
+        raise ValueError("pywebview: unbekannte Fassung von api.js - Brücke nicht anpassbar")
     return js_code.replace(API_NEW_FUNCTION, API_CLOSURE)
 
 
 def patch_pywebview() -> bool:
-    """Einmal vor webview.start() aufrufen. True, wenn die Bruecke jetzt ohne eval auskommt."""
+    """Einmal vor webview.start() aufrufen. True, wenn die Brücke jetzt ohne eval auskommt."""
     import webview.util as util
     from webview.window import Window
 
@@ -53,11 +53,11 @@ def patch_pywebview() -> bool:
         try:
             js_code = csp_safe_js(js_code)
         except ValueError:
-            log.error("Bruecke zur Oberflaeche nicht anpassbar - die Oberflaeche bleibt vermutlich leer")
+            log.error("Brücke zur Oberfläche nicht anpassbar - die Oberfläche bleibt vermutlich leer")
         return js_code, finish_script
 
     def evaluate_js(self, script, callback=None):
-        """Ohne eval (CSP): fuehrt das Skript aus wie run_js; Ergebnis ist der Wert des letzten Ausdrucks."""
+        """Ohne eval (CSP): führt das Skript aus wie run_js; Ergebnis ist der Wert des letzten Ausdrucks."""
         return self.run_js(script)
 
     util.load_js_files = load_js_files

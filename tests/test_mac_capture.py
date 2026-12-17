@@ -1,7 +1,7 @@
-"""Aufnahme am Mac: Freigabe, Monitorwechsel, Retina-Umrechnung beim Schwaerzen, Fensterauswahl, Bildformate.
+"""Aufnahme am Mac: Freigabe, Monitorwechsel, Retina-Umrechnung beim Schwärzen, Fensterauswahl, Bildformate.
 
 Die echten Fenster und Bildschirme des Testrechners fasst kein Test an: Fensterlisten und Bildschirmfotos kommen
-aus Attrappen. Nur die Umwandlung von CGImage-Bildern laeuft mit echten Quartz-Bildern im Speicher."""
+aus Attrappen. Nur die Umwandlung von CGImage-Bildern läuft mit echten Quartz-Bildern im Speicher."""
 import sys
 import threading
 import uuid
@@ -69,11 +69,11 @@ def test_monitorwechsel_schliesst_bloecke_und_gibt_ausschluesse_weiter(storage, 
                                     webp=encode_webp(Image.new("RGB", (8, 8)), 1920, 75)[0])
     loop._blocks[1] = OpenBlock(entry_id, 1000, 5000, "Pages", "Dokument")
     loop._screenshots()
-    assert loop._blocks                                         # unveraendert: Block bleibt offen
+    assert loop._blocks                                         # unverändert: Block bleibt offen
     current["mons"] = docked
     frames = loop._screenshots()
     assert [(i, m["left"], m["width"]) for i, m, _ in frames] == [(1, 0, 1512), (2, 1512, 2560)]
-    assert loop._blocks == {}                                   # Nummern gehoeren evtl. zu anderen Bildschirmen
+    assert loop._blocks == {}                                   # Nummern gehören evtl. zu anderen Bildschirmen
     assert calls[-1] == ([1, 7], {4711})
 
 
@@ -87,7 +87,7 @@ def test_schwaerzen_rechnet_punkte_in_retina_pixel_um():
 
 
 def test_schwaerzen_auf_zweitem_monitor_mit_negativem_ursprung():
-    mon = {"left": -1920, "top": -300, "width": 1920, "height": 1080}       # links ueber dem Notebook, 1x
+    mon = {"left": -1920, "top": -300, "width": 1920, "height": 1080}       # links über dem Notebook, 1x
     img = Image.new("RGB", (1920, 1080), (90, 90, 90))
     assert black_out(img, mon, [(-1000, -300, -900, -200), (10, 10, 50, 50)]) == 1   # zweites liegt woanders
     px = img.load()
@@ -111,7 +111,7 @@ def test_ausgeschlossenes_fenster_wird_im_retina_bild_geschwaerzt(storage, monke
     l, t, r, b = (int(v * scale) for v in keepass.rect)
     inner = stored.crop((l + 2, t + 2, r - 2, b - 2))
     assert max(max(px) for px in inner.get_flattened_data()) < 16                     # schwarz (WebP-Rauschen erlaubt)
-    assert min(stored.getpixel((l - 6, t - 6))) > 200                       # daneben unberuehrt
+    assert min(stored.getpixel((l - 6, t - 6))) > 200                       # daneben unberührt
 
 
 def _windows(*specs):
@@ -153,7 +153,7 @@ def test_fenster_davor_verdeckt_nur_mit_sicherem_rand(monkeypatch):
     area = sum((r[2] - r[0]) * (r[3] - r[1]) for r in rects)
     hole = (covered[2] - covered[0]) * (covered[3] - covered[1])
     assert area == 1000 * 900 - hole                            # nur der sicher verdeckte Kern bleibt frei
-    for l, t, r, b in rects:                                    # kein Stueck ragt in den Kern
+    for l, t, r, b in rects:                                    # kein Stück ragt in den Kern
         assert r <= covered[0] or l >= covered[2] or b <= covered[1] or t >= covered[3]
 
 
@@ -168,7 +168,7 @@ def test_systemfenster_zaehlen_nicht_als_vordergrund(monkeypatch):
     assert (fg.process_name, fg.title, fg.rect, fg.exe_path) == ("Mail", "Posteingang", (0, 0, 900, 900),
                                                                   "/Applications/Mail.app")
     monkeypatch.setattr(macutil, "_frontmost_pid", lambda: 0)
-    assert macutil.foreground_window().process_name == "Numbers"     # sonst das oberste gewoehnliche Fenster
+    assert macutil.foreground_window().process_name == "Numbers"     # sonst das oberste gewöhnliche Fenster
 
 
 def test_oberstes_fenster_je_monitor(monkeypatch):
@@ -189,7 +189,7 @@ def test_oberstes_fenster_je_monitor(monkeypatch):
     (1, "RGBX"),                    # premultiplied last, Standard-Bytefolge
     (5, "RGBX"),
     (2, "XRGB"),
-    (1 | (2 << 12), None),          # ungewoehnlich -> umzeichnen
+    (1 | (2 << 12), None),          # ungewöhnlich -> umzeichnen
 ])
 def test_bitmap_formate(info, mode):
     assert maccapture._raw_mode(info, 32) == mode
@@ -200,7 +200,7 @@ def test_bitmap_formate(info, mode):
 def test_cgimage_wird_farbtreu_umgewandelt(bitmap_info):
     import Quartz
 
-    width, height = 7, 3     # krumme Breite: Zeilenlaenge mit Polster
+    width, height = 7, 3     # krumme Breite: Zeilenlänge mit Polster
     space = Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceSRGB)
     ctx = Quartz.CGBitmapContextCreate(None, width, height, 8, 0, space, bitmap_info)
     Quartz.CGContextSetRGBFillColor(ctx, 1.0, 0.0, 0.0, 1.0)
@@ -259,7 +259,7 @@ def test_systemabfragen_liefern_typen():
     assert isinstance(macutil.is_session_locked(), bool)
     assert isinstance(macutil.apps_use_dark_theme(), bool)
     layout = macutil.monitor_layout()
-    if not layout:   # Bildschirm schlaeft: gilt als gesperrt, es gibt nichts aufzunehmen
+    if not layout:   # Bildschirm schläft: gilt als gesperrt, es gibt nichts aufzunehmen
         assert macutil.is_session_locked()
     assert all(len(r) == 4 and r[2] > r[0] and r[3] > r[1] for r in layout)
     assert all(m["pixel_width"] >= m["width"] for m in macutil.monitors())
@@ -289,7 +289,7 @@ MONS = [{"left": 0, "top": 0, "width": 1512, "height": 982, "display_id": 1, "pi
 
 
 class FakeScreens:
-    """Liefert Vorschaubilder und Vollbilder aus festen Farben; zaehlt, was angefordert wurde."""
+    """Liefert Vorschaubilder und Vollbilder aus festen Farben; zählt, was angefordert wurde."""
 
     def __init__(self):
         self.colors = {1: (240, 240, 240), 2: (30, 30, 30)}
@@ -390,7 +390,7 @@ def test_vorschaubild_wird_vor_dem_vergleich_geschwaerzt(storage, monkeypatch):
     """Auch das Vorschaubild ist ein Bild: ein ausgeschlossenes Fenster darf darin nie unverdeckt stehen."""
     loop, screens, clock = _two_stage(storage, monkeypatch, cfg=Config(change_threshold=0.01,
                                                                        excluded_process_regex=["KeePass.*"]))
-    keepass = winutil.WindowInfo(9, "Tresor", 60, "KeePassXC", None, (0, 0, 756, 982))   # linke Haelfte, Monitor 1
+    keepass = winutil.WindowInfo(9, "Tresor", 60, "KeePassXC", None, (0, 0, 756, 982))   # linke Hälfte, Monitor 1
     monkeypatch.setattr(winutil, "excluded_window_rects", lambda is_ex: [keepass.rect] if is_ex(keepass) else [])
     seen = []
     real_is_changed = loop._diff.is_changed
@@ -411,7 +411,7 @@ def test_ausgabegroesse_spart_pixel():
     assert maccapture.output_size(retina, 160, 1920) == (160, 104)            # Vorschaubild
     assert maccapture.output_size(retina, None, 1920) == (1920, 1247)         # statt 3024 x 1964
     big = MONS[1]
-    assert maccapture.output_size(big, None, 1920) == (2560, 1440)            # 1 Pixel je Punkt fuer die OCR
+    assert maccapture.output_size(big, None, 1920) == (2560, 1440)            # 1 Pixel je Punkt für die OCR
     hidpi = {**big, "pixel_width": 5120, "pixel_height": 2880}
     assert maccapture.output_size(hidpi, None, 1920) == (2560, 1440)
     small = {"left": 0, "top": 0, "width": 1280, "height": 800, "pixel_width": 1280}
@@ -449,7 +449,7 @@ def test_bildschirmliste_wird_nur_bei_bedarf_neu_gelesen(monkeypatch):
     assert len(reads) == 1                                     # nichts Neues: kein erneutes Auslesen
     current["windows"] = [100, 200, 300]
     cache.get(("a",), {300})                                   # neues ausgeschlossenes Fenster
-    cache.get(("b",), set())                                   # Monitore geaendert
+    cache.get(("b",), set())                                   # Monitore geändert
     assert len(reads) == 3
 
 

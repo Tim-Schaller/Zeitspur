@@ -1409,7 +1409,7 @@
     showBanner(`${open.length === 1 ? "Ein Plugin braucht" : open.length + " Plugins brauchen"} noch Zugangsdaten oder Einstellungen: ${names}.`,
       false, { label: "Jetzt einrichten", run: () => showPlugins(open[0].id) });
   }
-  // macOS: dieselben Einstellungen, nur andere Worte (Menueleiste statt Infobereich, Anmeldung statt Windows-Start)
+  // macOS: dieselben Einstellungen, nur andere Worte (Menüleiste statt Infobereich, Anmeldung statt Windows-Start)
   function useMacTexts() {
     if (useMacTexts.done) return;
     useMacTexts.done = true;

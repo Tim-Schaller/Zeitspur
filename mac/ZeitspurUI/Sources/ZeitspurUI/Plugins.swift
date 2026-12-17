@@ -63,6 +63,7 @@ final class PluginStore {
     var message: String?
     var error: String?
     var busy = false
+    var onChange: (() -> Void)?
 
     init(backend: Backend) {
         self.backend = backend
@@ -94,6 +95,7 @@ final class PluginStore {
                 message = success
             }
             await load()
+            onChange?()
         } catch {
             self.error = error.localizedDescription
         }
@@ -449,7 +451,14 @@ final class PluginsWindowController: NSWindowController {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("nicht benutzt") }
 
-    func present() {
+    /// Nach Hinzufügen, Entfernen, Speichern: der Zeitstrahl lädt Plugins und Tag neu.
+    var onChange: (() -> Void)? {
+        get { store.onChange }
+        set { store.onChange = newValue }
+    }
+
+    func present(selecting id: String? = nil) {
+        if let id { store.selectedId = id }
         Task { await store.load() }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()

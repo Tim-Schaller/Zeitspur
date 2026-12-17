@@ -12,6 +12,8 @@ final class TimelineStore {
     var day: Day?
     var dayKey: String = TimelineStore.isoDay(Date())
     var days: [String] = []
+    /// Hinzugefügte Plugins für die Seitenleiste (Name, Symbol, Problem).
+    var plugins: [PluginInfo] = []
     var selectedBlock: Block?
     var selectedEvent: DayEvent?
     var selectedPlace: Int?
@@ -44,7 +46,14 @@ final class TimelineStore {
     func refreshAll() async {
         await refreshState()
         await loadDays()
+        await loadPlugins()
         await loadDay(keepView: true)
+    }
+
+    func loadPlugins() async {
+        if let list = try? await backend.call("list_plugins", as: [PluginInfo].self) {
+            plugins = list.filter(\.installed)
+        }
     }
 
     /// Kleines Auffrischen (Zustand, heutiger Tag, Jetzt-Linie) - für den Minutentakt bei sichtbarem Fenster.

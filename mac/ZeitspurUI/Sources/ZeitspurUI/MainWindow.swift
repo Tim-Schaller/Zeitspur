@@ -22,6 +22,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
         static let day = NSToolbarItem.Identifier("zeitspur.tag")
         static let pause = NSToolbarItem.Identifier("zeitspur.pause")
         static let more = NSToolbarItem.Identifier("zeitspur.mehr")
+        static let plugins = NSToolbarItem.Identifier("zeitspur.plugins")
         static let search = NSToolbarItem.Identifier("zeitspur.suche")
     }
 
@@ -112,7 +113,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
     // MARK: Symbolleiste
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, ID.day, .flexibleSpace, ID.pause, ID.more, ID.search,
+        [.toggleSidebar, .sidebarTrackingSeparator, ID.day, .flexibleSpace, ID.pause, ID.plugins, ID.more, ID.search,
          .toggleInspector]
     }
 
@@ -145,6 +146,15 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
             item.action = #selector(pauseClicked)
             item.isBordered = true
             pauseItem = item
+            return item
+        case ID.plugins:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.image = NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: "Plugins")
+            item.label = "Plugins"
+            item.toolTip = "Plugins: Termine, Gespräche, Orte, Verlauf …"
+            item.target = self
+            item.action = #selector(openPlugins)
+            item.isBordered = true
             return item
         case ID.more:
             let item = NSMenuToolbarItem(itemIdentifier: id)

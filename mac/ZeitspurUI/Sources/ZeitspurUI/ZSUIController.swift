@@ -83,10 +83,17 @@ public final class ZSUIController: NSObject {
 
     /// Plugin-Fenster (nativ).
     @objc public func showPlugins() {
+        showPlugins(selecting: nil)
+    }
+
+    func showPlugins(selecting id: String?) {
         guard let backend else { return }
-        if pluginsWindow == nil { pluginsWindow = PluginsWindowController(backend: backend) }
+        if pluginsWindow == nil {
+            pluginsWindow = PluginsWindowController(backend: backend)
+            pluginsWindow?.onChange = { [weak self] in Task { await self?.store?.refreshAll() } }
+        }
         NSApp.setActivationPolicy(.regular)
-        pluginsWindow?.present()
+        pluginsWindow?.present(selecting: id)
     }
 
     @objc public func hideTimeline() {

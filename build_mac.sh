@@ -4,9 +4,9 @@
 #   ./build_mac.sh            Tests, Programmsymbol, PyInstaller, Signatur, Pruefung
 #   ./build_mac.sh --no-tests ohne Testlauf
 #
-# Signatur: ZEITSPUR_SIGN_IDENTITY = Name eines Codesignatur-Zertifikats im Schluesselbund (z. B. ein selbst
-# erstelltes "Zeitspur Entwicklung"). Ohne Zertifikat wird ad hoc signiert - dann verliert Zeitspur nach jedem
-# Neubau die Freigabe fuer Bildschirmaufnahmen und fragt erneut nach dem Schluesselbund-Zugriff.
+# Signatur: ZEITSPUR_SIGN_IDENTITY = Name eines Codesignatur-Zertifikats im Schluesselbund. Ohne Angabe wird ein
+# vorhandenes "Zeitspur Entwicklung" genommen, sonst ad hoc signiert - dann verliert Zeitspur nach jedem Neubau
+# die Freigabe fuer Bildschirmaufnahmen und fragt erneut nach dem Schluesselbund-Zugriff.
 set -euo pipefail
 cd "${0:A:h}"
 
@@ -20,6 +20,11 @@ fi
 
 echo "== Programmsymbol"
 $PY tools/make_icns.py
+
+DEFAULT_IDENTITY="Zeitspur Entwicklung"
+if [[ -z "${ZEITSPUR_SIGN_IDENTITY:-}" ]] && security find-identity -p codesigning | grep -q "\"$DEFAULT_IDENTITY\""; then
+  export ZEITSPUR_SIGN_IDENTITY="$DEFAULT_IDENTITY"
+fi
 
 echo "== PyInstaller"
 $PY -m PyInstaller --noconfirm --clean zeitspur-mac.spec

@@ -1097,8 +1097,9 @@ Apple-Entwicklerkonto braucht es erst für die Weitergabe an andere:
    erstellen …**
 2. Name z. B. `Zeitspur Entwicklung`, Identitätstyp **Selbstsigniertes Stammzertifikat**, Zertifikattyp
    **Codesignatur** → Erstellen.
-3. Bauen mit `ZEITSPUR_SIGN_IDENTITY="Zeitspur Entwicklung" ./build_mac.sh`. Bei der ersten Signatur fragt macOS
-   einmal nach dem Anmeldepasswort („Immer erlauben“).
+3. `./build_mac.sh` nimmt ein Zertifikat namens `Zeitspur Entwicklung` von selbst; ein anderes über
+   `ZEITSPUR_SIGN_IDENTITY="<Name>" ./build_mac.sh`. Fragt macOS bei der Signatur nach dem Schlüsselbund,
+   „Immer erlauben“ wählen.
 
 ### Einrichten
 

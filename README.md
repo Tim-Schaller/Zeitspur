@@ -1101,6 +1101,12 @@ Apple-Entwicklerkonto braucht es erst für die Weitergabe an andere:
    `ZEITSPUR_SIGN_IDENTITY="<Name>" ./build_mac.sh`. Fragt macOS bei der Signatur nach dem Schlüsselbund,
    „Immer erlauben“ wählen.
 
+Mit dem eigenen Zertifikat bleibt die Freigabe für Bildschirmaufnahmen über Neubauten erhalten. Den
+Schlüsselbund-Eintrag „Zeitspur“ bindet macOS bei Zertifikaten ohne Apple-Team-ID zusätzlich an den einzelnen Build:
+Nach jeder geänderten Fassung fragt macOS deshalb einmal nach dem Anmeldepasswort – „Immer erlauben“ wählen. Ganz
+ohne Rückfrage geht es erst mit einem Zertifikat mit Team-ID (Apple-Entwicklerkonto, auch das kostenlose „Personal
+Team“ in Xcode).
+
 ### Einrichten
 
 1. `dist/Zeitspur.app` in den Ordner „Programme“ (`/Applications`) kopieren und starten. Zeitspur erscheint in der Menüleiste; beim ersten

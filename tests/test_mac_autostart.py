@@ -57,3 +57,17 @@ def test_kaputte_datei_gilt_als_aus():
     p.parent.mkdir(parents=True)
     p.write_text("kein plist", encoding="utf-8")
     assert autostart.current_command() is None
+
+
+def test_ersteinrichtung_schlaegt_autostart_vor(storage, key):
+    """Am Mac legt kein Installationsprogramm den Autostart an: Die Ersteinrichtung belegt den Haken vor - sonst
+    nimmt Zeitspur nach dem nächsten Neustart des Macs unbemerkt nichts mehr auf. Danach zeigt sie den echten Stand."""
+    from tests.test_bridge import FakeApp
+    from zeitspur.timeline_ui.bridge import Bridge
+
+    app = FakeApp(storage, key)
+    app.first_run = True
+    assert Bridge(app).get_config()["autostart"] is True
+    assert not autostart.is_enabled()                       # nur vorgeschlagen, noch nichts angelegt
+    app.first_run = False
+    assert Bridge(app).get_config()["autostart"] is False

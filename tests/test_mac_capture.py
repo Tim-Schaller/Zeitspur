@@ -183,6 +183,22 @@ def test_oberstes_fenster_je_monitor(monkeypatch):
     assert top[1].process_name == "Mail" and top[2].process_name == "Numbers"
 
 
+def test_kachelgriff_des_windowmanager_zaehlt_nicht(monkeypatch):
+    """Gekachelte Fenster: macOS legt einen schmalen Griff (WindowManager) über die Fuge - ganz oben in der
+    Fensterliste. Er darf weder Vordergrundfenster noch oberstes Fenster eines Monitors sein."""
+    wins = _windows(("WindowManager", "Tiling Handle Window", 0, (1490, 0, 1534, 982)),
+                    ("Mail", "Posteingang", 0, (0, 40, 1500, 900)),
+                    ("Numbers", "Haushalt", 0, (1512, 0, 3000, 1200)))
+    monkeypatch.setattr(macutil, "window_list", lambda: wins)
+    monkeypatch.setattr(macutil, "_app_info", lambda pid, owner: (owner, None))
+    monkeypatch.setattr(macutil, "_frontmost_pid", lambda: 0)
+    mons = [{"monitor_id": 1, "left": 0, "top": 0, "width": 1512, "height": 982},
+            {"monitor_id": 2, "left": 1512, "top": 0, "width": 2560, "height": 1440}]
+    top = macutil.top_window_per_monitor(mons)
+    assert top[1].process_name == "Mail" and top[2].process_name == "Numbers"
+    assert macutil.foreground_window().process_name == "Mail"
+
+
 @pytest.mark.parametrize("info, mode", [
     (2 | (2 << 12), "BGRX"),       # premultiplied first, 32 little  (ScreenCaptureKit)
     (6 | (2 << 12), "BGRX"),       # none skip first, 32 little
@@ -243,14 +259,28 @@ def test_meldung_ja_nein_ueber_osascript(monkeypatch):
     seen = {}
 
     def fake_run(args, **kw):
-        seen["env"] = kw["env"]
-        seen["script"] = args[-1]
+        seen["args"] = args
         return subprocess.CompletedProcess(args, 0, stdout="button returned:Ja\n", stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert macutil._osascript_dialog('Text mit "Anführungszeichen"', "Zeitspur", 0x14) == macutil.IDYES
-    assert seen["env"]["ZS_TEXT"] == 'Text mit "Anführungszeichen"'      # Text nie im Skript selbst
-    assert "Anführungszeichen" not in seen["script"] and "stop" in seen["script"]
+    args = seen["args"]
+    script = " ".join(args[:args.index("--")])
+    assert args[args.index("--") + 1:] == ['Text mit "Anführungszeichen"', "Zeitspur"]   # Text nie im Skript selbst
+    assert "Anführungszeichen" not in script and "stop" in script and "system attribute" not in script
+
+
+def test_osascript_bekommt_umlaute_unversehrt():
+    """Echter osascript-Lauf (ohne Dialog): Texte mit Umlauten, Gedankenstrich und deutschen Anführungszeichen
+    kommen unverändert an - über Umgebungsvariablen würden sie als MacRoman zerlegt („Schl√ºssel“)."""
+    import subprocess
+
+    text = "Der Schutzschlüssel fehlt im Schlüsselbund – „Zeitspur“ öffnen"
+    out = subprocess.run(macutil.osascript_command("return (item 1 of argv) & \"|\" & (item 2 of argv)",
+                                                   text, "Grüße"),
+                         capture_output=True, text=True, timeout=30, env={"PATH": "/usr/bin:/bin"})
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == f"{text}|Grüße"
 
 
 def test_systemabfragen_liefern_typen():
@@ -460,7 +490,7 @@ def test_meldung_wiederholen_abbrechen(monkeypatch):
     scripts = []
 
     def fake_run(args, **kw):
-        scripts.append(args[-1])
+        scripts.append(" ".join(args[:args.index("--")]))
         return subprocess.CompletedProcess(args, 0, stdout=next(answers), stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)

@@ -68,8 +68,23 @@
     const [y, m, d] = iso.split("-").map(Number);
     return ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][new Date(y, m - 1, d).getDay()];
   }
+  // macOS: WebKit lässt nach jeder Änderung an der Seite den Bildschirmtakt (CVDisplayLink) noch Sekunden
+  // weiterlaufen. Gemessen: Schon derselbe Text alle 5 s neu geschrieben hält den Prozess bei rund 35 Weckrufen
+  // pro Sekunde, ohne jede Änderung sind es unter 1. Am Mac schreibt die Oberfläche deshalb nur, was sich wirklich
+  // ändert (put, showBanner, Jetzt-Linie), und fragt seltener bzw. gar nicht nach (macPollDue). Unter Windows
+  // bleibt alles, wie es war.
+  function isMac() { return !!(state.info && state.info.platform === "mac"); }
+  function put(node, prop, value) {
+    if (isMac() && node[prop] === value) return;
+    node[prop] = value;
+  }
   function showBanner(text, isError = false, action = null) {
     const b = $("banner");
+    if (isMac()) {
+      const key = text ? `${isError}|${action ? action.label : ""}|${text}` : "";
+      if (key === state.bannerKey && b.hidden === !text) return;
+      state.bannerKey = key;
+    }
     if (!text) { b.hidden = true; return; }
     b.replaceChildren(text);
     if (action) {
@@ -110,12 +125,12 @@
     if (info.platform === "mac") useMacTexts();
     if (typeof info.window_visible === "boolean") state.visible = info.window_visible;  // kein Polling bei verstecktem Fenster
     const pill = $("statePill");
-    pill.textContent = info.capture_label + (info.capture_detail && info.capture_state === "excluded" ? `: ${info.capture_detail}` : "");
-    pill.className = "pill " + info.capture_state;
+    put(pill, "textContent", info.capture_label + (info.capture_detail && info.capture_state === "excluded" ? `: ${info.capture_detail}` : ""));
+    put(pill, "className", "pill " + info.capture_state);
     const pb = $("pauseBtn");
-    pb.textContent = info.paused ? "Fortsetzen" : "Pause";
-    pb.className = "btn" + (info.paused ? " active" : "");
-    pb.disabled = !info.ready;
+    put(pb, "textContent", info.paused ? "Fortsetzen" : "Pause");
+    put(pb, "className", "btn" + (info.paused ? " active" : ""));
+    put(pb, "disabled", !info.ready);
     updateMapButton();   // haengt allein an map_enabled - nicht daran, ob der Tag Ereignisse hat
     renderUpdate(info.update);
     if (!info.first_run) {
@@ -134,7 +149,7 @@
     // Eine Pruefung ohne Netz (Fehler ohne angebotene Version) bleibt still - die naechste klappt meist.
     const bar = $("updateBar");
     const active = u && (["available", "downloading", "ready", "installing"].includes(u.status) || (u.status === "error" && u.version));
-    bar.hidden = !active;
+    put(bar, "hidden", !active);
     if (!active) return;
     const v = u.version;
     let text, button = "";
@@ -248,12 +263,30 @@
     clearInterval(state.pollTimer); clearInterval(state.dayTimer);
     state.pollTimer = state.dayTimer = null;
   }
+  // Mac: Ist das Fenster gar nicht zu sehen (verdeckt, im Dock, Bildschirm aus oder gesperrt - dann meldet WebKit
+  // document.hidden), fragt die Oberfläche nicht nach; beim Wiedererscheinen holt visibilitychange alles nach.
+  // Sichtbar, aber im Hintergrund: Zustand und Zeitstrahl zusammen einmal je MAC_BACKGROUND_POLL_MS. Schon jede
+  // Antwort von Python (pywebview liefert sie per evaluateJavaScript) hält den Bildschirmtakt rund eine Sekunde
+  // wach, ein Neuzeichnen mehrere - zusammengelegt zahlt die Seite das nur einmal. Vorn: wie unter Windows alle
+  // 5 s bzw. 30 s; ein Klick ins Fenster holt ohnehin sofort alles nach (focus).
+  const MAC_BACKGROUND_POLL_MS = 60000;
+  function macInBackground() { return isMac() && !document.hasFocus(); }
+  function macPollDue() {
+    if (!isMac()) return true;
+    if (document.hidden) return false;
+    if (macInBackground() && Date.now() - (state.lastPoll || 0) < MAC_BACKGROUND_POLL_MS - 1000) return false;
+    state.lastPoll = Date.now();
+    return true;
+  }
   async function pollState() {
     if (!state.visible || state.mode !== "timeline") return;
+    if (!macPollDue()) return;
     try { applyState(await state.api.get_state()); updateNowMarker(); } catch (e) { /* Fenster evtl. im Abbau */ }
+    if (macInBackground()) await refreshTodayIfChanged(true);
   }
-  async function refreshTodayIfChanged() {
+  async function refreshTodayIfChanged(withPoll = false) {
     if (!state.visible || state.mode !== "timeline" || state.date !== todayIso() || !state.day) return;
+    if (isMac() && (document.hidden || (macInBackground() && !withPoll))) return;
     try {
       const day = await state.api.get_day(state.date);
       const evFp = (d) => `${(d.events || []).length}:${Math.max(0, ...(d.events || []).map((e) => e.ts_end || 0))}`
@@ -610,8 +643,8 @@
     const btn = $("mapBtn");
     if (!btn) return;
     // Auch ohne Orte oeffnen, wenn die Karte erlaubt ist: dann zeigt sie den eingestellten Startpunkt.
-    btn.hidden = !(mapAllowed() || stripOf().length);
-    if (btn.hidden) $("mapPanel").hidden = true;
+    put(btn, "hidden", !(mapAllowed() || stripOf().length));
+    if (btn.hidden) put($("mapPanel"), "hidden", true);
   }
   // Leaflet setzt einen Text-Tooltip per innerHTML. Ortsnamen kommen aus Dawarich (oft fremde Kartendaten) und
   // aus Eingaben - deshalb immer einen Knoten mit textContent uebergeben, nie den Text selbst.
@@ -784,11 +817,12 @@
   }
   function updateNowMarker() {
     const marker = $("nowMarker");
-    if (!state.view || state.date !== todayIso()) { marker.hidden = true; return; }
+    if (!state.view || state.date !== todayIso()) { put(marker, "hidden", true); return; }
     const now = Date.now();
-    if (now < state.view.start || now > state.view.end) { marker.hidden = true; return; }
-    marker.style.left = `${LANE_LABEL_W + xAtTime(now)}px`;
-    marker.hidden = false;
+    if (now < state.view.start || now > state.view.end) { put(marker, "hidden", true); return; }
+    // Mac: auf ganze Pixel - sonst ändert sich die Linie bei jeder Abfrage um Bruchteile, die niemand sieht
+    put(marker.style, "left", `${LANE_LABEL_W + (isMac() ? Math.round(xAtTime(now)) : xAtTime(now))}px`);
+    put(marker, "hidden", false);
   }
 
   // ------------------------------------------------------------------ Zoom / Pan

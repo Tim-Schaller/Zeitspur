@@ -590,6 +590,11 @@ class Bridge:
     def get_config(self) -> dict[str, Any]:
         values = self._app.cfg.to_dict()
         values["autostart"] = autostart.is_enabled()
+        if sys.platform == "darwin" and self._app.first_run:
+            # Unter Windows setzt das Installationsprogramm den Autostart (Haken ist vorbelegt). Am Mac gibt es keins:
+            # Die Ersteinrichtung schlägt ihn deshalb selbst vor - sonst nimmt Zeitspur nach dem nächsten Neustart
+            # des Macs nichts mehr auf, ohne dass es jemand merkt.
+            values["autostart"] = True
         return values
 
     def save_config(self, values: dict[str, Any]) -> dict[str, Any]:

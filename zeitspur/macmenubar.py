@@ -445,9 +445,10 @@ class MenuBarIcon:
             if is_bundled():
                 self._notify_center(message, title)
             else:   # aus dem Quelltext gestartet: ohne App-Paket gibt es keine eigenen Mitteilungen
-                subprocess.Popen(["/usr/bin/osascript", "-e",
-                                  'display notification (system attribute "ZS_TEXT") with title "Zeitspur"'],
-                                 env={"ZS_TEXT": message, "PATH": "/usr/bin:/bin"},
+                from . import macutil
+
+                subprocess.Popen(macutil.osascript_command("display notification (item 1 of argv) "
+                                                           "with title (item 2 of argv)", message, title),
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception:
             log.debug("Mitteilung fehlgeschlagen", exc_info=True)

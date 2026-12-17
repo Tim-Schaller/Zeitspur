@@ -31,9 +31,12 @@ __all__ = [
     "open_screen_capture_settings",
 ]
 
-# Fenster dieser Prozesse sind Teil des Systems (Menüleiste, Dock, Mitteilungen) und nie "das Fenster" einer App
+# Fenster dieser Prozesse sind Teil des Systems (Menüleiste, Dock, Mitteilungen) und nie "das Fenster" einer App.
+# WindowManager zeichnet die Griffe zwischen gekachelten Fenstern ("Tiling Handle Window") und den Stage Manager -
+# schmale Flächen ganz oben, die sonst jedem Monitor, den sie berühren, als oberstes Fenster zugeordnet würden.
 SYSTEM_OWNERS = frozenset({"Window Server", "Dock", "Mitteilungszentrale", "Notification Center", "Kontrollzentrum",
-                           "Control Center", "SystemUIServer", "Spotlight", "loginwindow", "screencaptureui"})
+                           "Control Center", "SystemUIServer", "Spotlight", "loginwindow", "screencaptureui",
+                           "WindowManager"})
 NORMAL_LAYER = 0          # kCGNormalWindowLevel: gewöhnliche App-Fenster
 MAX_POPUP_LAYER = 1000    # Menüs (101), Popups, schwebende Fenster; darüber liegen Bildschirmschoner und Cursor
 MIN_SIDE = 8              # kleinere "Fenster" sind Hilfsflächen ohne Inhalt
@@ -680,6 +683,13 @@ def _alert(text: str, title: str, flags: int) -> int:
     return buttons[index][1] if 0 <= index < len(buttons) else buttons[-1][1]
 
 
+def osascript_command(statement: str, *args: str) -> list[str]:
+    """Aufruf von osascript, der Texte als Argumente übergibt (im Skript `item 1 of argv` ...). Nie über
+    `system attribute`: Umgebungsvariablen liest AppleScript als MacRoman, aus „Schlüssel“ würde „Schl√ºssel“.
+    Argumente kommen als UTF-8 an und landen auch nie im Skripttext (keine Anführungszeichen-Fallen)."""
+    return ["/usr/bin/osascript", "-e", "on run argv", "-e", statement, "-e", "end run", "--", *args]
+
+
 def _osascript_dialog(text: str, title: str, flags: int) -> int:
     import subprocess
 
@@ -687,12 +697,11 @@ def _osascript_dialog(text: str, title: str, flags: int) -> int:
     icon_name = "stop" if icon == 0x10 else "caution" if icon == 0x30 else "note"
     buttons = _buttons(flags)
     labels = ", ".join(f'"{label}"' for label, _ in reversed(buttons))   # rechts steht die Vorgabe
-    script = (f'display dialog (system attribute "ZS_TEXT") with title (system attribute "ZS_TITLE") '
-              f'buttons {{{labels}}} default button "{buttons[0][0]}" with icon {icon_name}')
-    env = dict(os.environ, ZS_TEXT=text, ZS_TITLE=title)
     try:
-        out = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, env=env,
-                             timeout=3600)
+        out = subprocess.run(osascript_command(
+            f'display dialog (item 1 of argv) with title (item 2 of argv) '
+            f'buttons {{{labels}}} default button "{buttons[0][0]}" with icon {icon_name}', text, title),
+            capture_output=True, text=True, timeout=3600)
     except Exception:
         log.debug("osascript-Dialog fehlgeschlagen", exc_info=True)
         return buttons[-1][1]

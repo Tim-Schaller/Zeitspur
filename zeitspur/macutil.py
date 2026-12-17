@@ -207,7 +207,49 @@ def window_list() -> list[dict]:
             "alpha": float(w.get(Quartz.kCGWindowAlpha, 1.0)),
             "rect": (left, top, right, bottom),
         })
+    try:
+        _mark_private(result)
+    except Exception:
+        log.debug("Private Fenster nicht pruefbar", exc_info=True)
     return result
+
+
+_bundle_cache: dict[int, str | None] = {}
+_detector = None
+
+
+def _bundle_id(pid: int) -> str | None:
+    if pid not in _bundle_cache:
+        bundle = None
+        try:
+            from AppKit import NSRunningApplication
+
+            app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+            bundle = str(app.bundleIdentifier()) if app is not None and app.bundleIdentifier() else None
+        except Exception:
+            pass
+        if len(_bundle_cache) > 512:
+            _bundle_cache.clear()
+        _bundle_cache[pid] = bundle
+    return _bundle_cache[pid]
+
+
+def _mark_private(windows: list[dict]) -> None:
+    """Private Browserfenster (macbrowsers) bekommen ihre Kennung wie unter Windows ans Ende des Titels - so
+    greifen die Ausschlussregeln (".*InPrivate.*", ".*Inkognito.*")."""
+    global _detector
+    from . import macbrowsers
+
+    if _detector is None:
+        _detector = macbrowsers.PrivateWindowDetector()
+    candidates = [w for w in windows if w["layer"] == NORMAL_LAYER and w["title"]
+                  and _bundle_id(w["pid"]) in macbrowsers.CHROMIUM_BROWSERS]
+    if not candidates:
+        return
+    private = _detector.private_ids(candidates, _bundle_id)
+    for w in candidates:
+        if w["id"] in private:
+            w["title"] = f'{w["title"]} {macbrowsers.CHROMIUM_BROWSERS[_bundle_id(w["pid"])]}'
 
 
 def _is_content_window(w: dict) -> bool:

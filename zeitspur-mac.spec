@@ -28,7 +28,8 @@ mcp_datas = (collect_data_files("mcp") + collect_data_files("mcp_types") + colle
              + collect_data_files("jsonschema_specifications") + collect_data_files("referencing"))
 mcp_hidden = ["anyio._backends._asyncio", "pydantic_core", "mcp.server.mcpserver"] \
     + collect_submodules("mcp.server") + collect_submodules("mcp_types")
-mac_hidden = ["zeitspur." + m for m in ("macutil", "maccapture", "macocr", "macmenubar", "mackeychain",
+mac_hidden = ["zeitspur." + m for m in ("macutil", "maccapture", "macocr", "macmenubar", "mackeychain", "macbrowsers",
+                                        "macwebview", "macicons",
                                         "macautostart", "mcp_server", "events_sync", "teams", "updater")] \
     + ["webview.platforms.cocoa", "PyObjCTools.AppHelper", "objc", "Foundation", "AppKit", "Quartz", "Security",
        "Vision", "ScreenCaptureKit", "CoreMedia", "UserNotifications", "WebKit", "pystray._darwin",
@@ -88,5 +89,8 @@ app = BUNDLE(
         "NSHighResolutionCapable": True,
         "NSSupportsAutomaticGraphicsSwitching": True,   # nie die starke Grafikkarte wecken
         "NSHumanReadableCopyright": "Zeitspur – verschlüsselter Aktivitätsverlauf",
+        # Rueckfrage "Zeitspur moechte <Browser> steuern": nur um private Fenster zu erkennen (macbrowsers.py)
+        "NSAppleEventsUsageDescription": "Zeitspur fragt Ihren Browser nur, welche Fenster privat sind, damit es "
+                                         "diese Fenster schwärzen und ihren Titel nicht speichern kann.",
     },
 )

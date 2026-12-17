@@ -109,27 +109,64 @@ def _backend_class():
     return ZeitspurNativeBackend
 
 
-def load(app: "App"):
-    """Lädt die Bibliothek und verbindet sie mit Zeitspur. None, wenn es sie nicht gibt oder sie nicht lädt."""
-    global _controller, _backend
-    if _controller is not None:
-        return _controller
+def preload() -> bool:
+    """Lädt die Bibliothek (noch ohne Verbindung zu Zeitspur). True, wenn die Oberfläche bereitsteht - dann
+    braucht Zeitspur am Mac weder pywebview noch WebKit."""
     path = library_path()
     if path is None:
-        return None
+        return False
     try:
         import objc
 
         ctypes.CDLL(str(path))     # registriert die Objective-C-Klassen der Bibliothek
+        objc.lookUpClass("ZSUIController")
+        return True
+    except Exception:
+        log.exception("Native Oberfläche nicht ladbar (%s) - es bleibt bei der Webseite", path)
+        return False
+
+
+def load(app: "App"):
+    """Verbindet die Oberfläche mit Zeitspur (im Hauptthread). None, wenn es sie nicht gibt oder sie nicht lädt."""
+    global _controller, _backend
+    if _controller is not None:
+        return _controller
+    if not preload():
+        return None
+    try:
+        import objc
+
         controller = objc.lookUpClass("ZSUIController").shared()
         backend = _backend_class().alloc().initWithApp_(app)
         controller.configureWithBackend_(backend)
+        if getattr(app, "window", None) is None:
+            controller.installMainMenu()      # ohne pywebview: eigenes Hauptmenü (Bearbeiten, Fenster ...)
     except Exception:
-        log.exception("Native Oberfläche nicht ladbar (%s) - es bleibt bei der Webseite", path)
+        log.exception("Native Oberfläche nicht verbindbar - es bleibt bei der Webseite")
         return None
     _controller, _backend = controller, backend
-    log.info("Native Oberfläche geladen: %s", path.name)
+    log.info("Native Oberfläche geladen: %s", library_path().name)
     return controller
+
+
+def run_event_loop(bootstrap) -> None:
+    """Die AppKit-Schleife ohne pywebview (blockiert den Hauptthread bis zum Beenden). bootstrap läuft wie bei
+    webview.start(func=...) in einem eigenen Thread."""
+    import threading
+
+    from AppKit import NSApplication
+    from PyObjCTools import AppHelper
+
+    NSApplication.sharedApplication()
+    threading.Thread(target=bootstrap, name="bootstrap", daemon=True).start()
+    AppHelper.runEventLoop(installInterrupt=True)
+
+
+def stop_event_loop() -> None:
+    """Beendet run_event_loop (aus beliebigem Thread)."""
+    from PyObjCTools import AppHelper
+
+    AppHelper.callAfter(AppHelper.stopEventLoop)
 
 
 def _on_main(fn) -> None:

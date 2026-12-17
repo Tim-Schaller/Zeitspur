@@ -170,6 +170,30 @@ def _run(args: argparse.Namespace) -> int:
 
         if not pending:
             splash.set_text("Programmteile werden geladen …")
+        native_only = False
+        if sys.platform == "darwin" and not os.environ.get("ZEITSPUR_WEB_UI"):
+            from . import macnative
+
+            # Native Oberfläche (SwiftUI, mac/ZeitspurUI): Dann braucht Zeitspur am Mac weder pywebview noch WebKit -
+            # kein unsichtbarer Browser im Hintergrund, der Speicher und Energie kostet.
+            native_only = macnative.preload()
+        if native_only:
+            from AppKit import NSApplication
+
+            from .app import App
+
+            NSApplication.sharedApplication().setActivationPolicy_(1)   # nur Menüleiste, bis ein Fenster aufgeht
+            app = App(cfg, data_dir, first_run=first_run, autostart=args.autostart)
+            app.native_requested = show
+            try:
+                macnative.run_event_loop(app.bootstrap)
+            except Exception as e:
+                log.exception("GUI-Schleife abgebrochen")
+                winutil.message_box(f"Zeitspur konnte die Oberfläche nicht starten:\n{e}", flags=0x10)
+                return 1
+            finally:
+                app.shutdown()
+            return 0
         import webview
 
         from .app import App
@@ -190,15 +214,6 @@ def _run(args: argparse.Namespace) -> int:
             # Programmkennung für die Kartenkacheln setzt WKWebView direkt (OpenStreetMap, siehe oben)
             start_kwargs = {"user_agent": "Zeitspur/" + __version__, "localization": MAC_MENU_TEXTS}
         app = App(cfg, data_dir, first_run=first_run, autostart=args.autostart)
-        if sys.platform == "darwin" and not os.environ.get("ZEITSPUR_WEB_UI"):
-            from . import macnative
-
-            if macnative.available():
-                # Native Oberfläche (SwiftUI): Ersteinrichtung bzw. Zeitstrahl erscheinen aus App.bootstrap. Die
-                # Webseite bleibt versteckt im Hintergrund - nur noch als Rückfall, falls die Bibliothek nicht lädt.
-                app.native_requested = show
-                show = False
-                NSApplication.sharedApplication().setActivationPolicy_(1)
         # Mit Startfenster wird das Hauptfenster versteckt erzeugt und erst gezeigt, wenn seine Seite geladen
         # ist (App.reveal_when_loaded) - sonst stuende waehrend des WebView2-Starts ein leeres weisses Fenster da.
         reveal_later = show and splash.visible

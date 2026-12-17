@@ -538,6 +538,10 @@ class App:
                 self.window.destroy()
             except Exception:
                 log.debug("window.destroy fehlgeschlagen", exc_info=True)
+        elif sys.platform == "darwin" and self.native is not None:
+            from . import macnative
+
+            macnative.stop_event_loop()   # Mac ohne pywebview: die eigene AppKit-Schleife beenden
 
     def shutdown(self) -> None:
         """Im MainThread nach Rueckkehr von webview.start()."""

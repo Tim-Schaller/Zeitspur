@@ -18,6 +18,13 @@ public final class ZSUIController: NSObject {
     private var setup: SetupWindowController?
     private var refreshTask: Task<Void, Never>?
 
+    /// Hauptmenü der App (Zeitspur, Bearbeiten, Darstellung, Fenster, Hilfe) - wenn Zeitspur ohne pywebview läuft.
+    @objc public func installMainMenu() {
+        MainMenu.install(settings: #selector(openSettingsFromMenu(_:)), target: self)
+    }
+
+    @objc private func openSettingsFromMenu(_ sender: Any?) { showSettings() }
+
     /// Python übergibt das Objekt mit `callJSON:args:`.
     @objc public func configure(withBackend target: NSObject) {
         backend = Backend(target: target)

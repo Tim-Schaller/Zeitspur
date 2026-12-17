@@ -127,3 +127,34 @@ def test_app_zeigt_das_native_fenster_statt_der_webseite(monkeypatch):
     host.native = None                             # ohne Bibliothek: wie bisher die Webseite
     host.show_window()
     assert host.window.calls[-1] == "restore" and setups == [1]
+
+
+def test_ohne_bibliothek_bleibt_pywebview(monkeypatch):
+    from zeitspur import macnative
+
+    monkeypatch.setattr(macnative, "library_path", lambda: None)
+    assert macnative.preload() is False
+
+
+def test_beenden_ohne_webfenster_stoppt_die_eigene_schleife(monkeypatch):
+    """Mac ohne pywebview: request_quit beendet die AppKit-Schleife (macnative.run_event_loop)."""
+    import threading
+
+    from zeitspur import macnative
+    from zeitspur.app import App
+
+    stopped = []
+    monkeypatch.setattr(macnative, "stop_event_loop", lambda: stopped.append(1))
+
+    class Host:
+        request_quit = App.request_quit
+
+        def __init__(self):
+            self.quitting, self.window, self.native = False, None, object()
+            self.stop_event = threading.Event()
+
+    host = Host()
+    host.request_quit()
+    assert stopped == [1] and host.stop_event.is_set()
+    host.request_quit()                       # zweites Mal: nichts mehr
+    assert stopped == [1]

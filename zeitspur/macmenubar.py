@@ -387,7 +387,10 @@ class MenuBarIcon:
     def _system_quit(self) -> int:
         """macOS will Zeitspur beenden (Abmelden, Neustart, "Beenden & erneut öffnen"): sauber herunterfahren -
         Aufnahme beenden, Puffer schreiben, Datenbank schließen - und dann wirklich beenden."""
-        log.info("macOS beendet Zeitspur (Abmelden, Neustart oder „Beenden & erneut öffnen“)")
+        if getattr(self.app, "quitting", False):
+            log.info("Zeitspur wird beendet")      # selbst angestoßen (Menü, Signal) - nicht vom System
+        else:
+            log.info("macOS beendet Zeitspur (Abmelden, Neustart oder „Beenden & erneut öffnen“)")
         try:
             self.app.shutdown()
         except Exception:

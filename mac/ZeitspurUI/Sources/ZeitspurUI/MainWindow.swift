@@ -6,7 +6,8 @@ import SwiftUI
 /// Inspector, darüber eine echte NSToolbar. So zeichnet macOS selbst das Liquid Glass (Kapseln in der
 /// Symbolleiste, schwebende Seitenleiste, Inhalt läuft unter dem Glas durch). Die Inhalte sind SwiftUI.
 @MainActor
-final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearchFieldDelegate, NSWindowDelegate {
+final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearchFieldDelegate, NSWindowDelegate,
+    NSMenuItemValidation {
     let store: TimelineStore
     private let split = NSSplitViewController()
     private var inspectorItem: NSSplitViewItem!
@@ -205,19 +206,20 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
         onVisibilityChange?(window?.occlusionState.contains(.visible) == true)
     }
 
-    // MARK: Tastatur (Menüleiste von pywebview kennt diese Befehle nicht)
+    // MARK: Menübefehle (Hauptmenü "Darstellung"; über die Responder-Kette, solange dieses Fenster vorn ist)
 
-    override func keyDown(with event: NSEvent) {
-        guard event.modifierFlags.contains(.command) else { return super.keyDown(with: event) }
-        switch event.charactersIgnoringModifiers {
-        case "t": store.goToday()
-        case "f": window?.makeFirstResponder(searchItem?.searchField)
-        default:
-            switch event.keyCode {
-            case 123: store.shiftDay(by: -1)
-            case 124: store.shiftDay(by: 1)
-            default: super.keyDown(with: event)
-            }
+    @objc func previousDay(_ sender: Any?) { store.shiftDay(by: -1) }
+    @objc func nextDay(_ sender: Any?) { store.shiftDay(by: 1) }
+    @objc func goToday(_ sender: Any?) { store.goToday() }
+    @objc func focusSearch(_ sender: Any?) { window?.makeFirstResponder(searchItem?.searchField) }
+    @objc func toggleDetails(_ sender: Any?) {
+        inspectorItem.animator().isCollapsed.toggle()
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(nextDay(_:)), #selector(goToday(_:)): return !store.isToday
+        default: return true
         }
     }
 }

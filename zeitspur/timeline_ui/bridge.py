@@ -423,13 +423,17 @@ class Bridge:
             self._app.request_event_sync(d)
         except Exception:
             log.debug("request_event_sync fehlgeschlagen", exc_info=True)
-        return {
+        result = {
             "date": d.isoformat(), "start_ms": start, "end_ms": end, "lanes": lanes, "events": events,
             "location_strip": strip,
             "total_entries": len(rows), "active_ms": active_ms,
             "first_ms": min((r["ts_start"] for r in rows), default=None),
             "last_ms": max((r["ts_end"] for r in rows), default=None),
         }
+        if sys.platform == "darwin":
+            # Native Mac-Oberfläche: Programmpfade für die echten App-Symbole (.app-Pakete)
+            result["app_paths"] = {name: path for name, path in exe_paths.items() if path}
+        return result
 
     def get_entry(self, entry_id: int) -> dict[str, Any] | None:
         store = self._store()

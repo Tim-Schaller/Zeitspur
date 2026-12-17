@@ -47,11 +47,13 @@ struct Day: Decodable, Sendable {
     let activeMs: Int64
     let firstMs: Int64?
     let lastMs: Int64?
+    /// Programm -> .app-Paket (nur Mac) für die echten App-Symbole.
+    let appPaths: [String: String]?
 
     enum CodingKeys: String, CodingKey {
         case date, lanes, events
         case startMs = "start_ms", endMs = "end_ms", totalEntries = "total_entries", activeMs = "active_ms"
-        case firstMs = "first_ms", lastMs = "last_ms"
+        case firstMs = "first_ms", lastMs = "last_ms", appPaths = "app_paths"
     }
 }
 
@@ -174,7 +176,25 @@ struct AppUsage: Identifiable, Sendable {
     let name: String
     let ms: Int64
     let color: String
+    var path: String?
     var id: String { name }
+}
+
+/// Minuten eines Programms in einer Stunde - für den Tagesverlauf.
+struct HourSlice: Identifiable, Sendable {
+    let hour: Int
+    let app: String
+    let minutes: Double
+    let color: String
+    var id: String { "\(hour)|\(app)" }
+}
+
+/// Anzeigename: Windows-Daten heißen "WINWORD.EXE" - ohne Endung und nicht in Großbuchstaben.
+func displayName(_ name: String) -> String {
+    var n = name
+    if n.lowercased().hasSuffix(".exe") { n = String(n.dropLast(4)) }
+    if n == n.uppercased(), n.count > 3 { n = n.capitalized }
+    return n.isEmpty ? "Unbekannt" : n
 }
 
 extension NSColor {

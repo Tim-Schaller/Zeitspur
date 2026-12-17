@@ -183,8 +183,37 @@ final class TimelineStore {
             let current = totals[block.appName] ?? (0, block.color)
             totals[block.appName] = (current.0 + max(0, block.tsEnd - block.tsStart), current.1)
         }
-        return totals.map { AppUsage(name: $0.key, ms: $0.value.0, color: $0.value.1) }
+        return totals.map { AppUsage(name: $0.key, ms: $0.value.0, color: $0.value.1, path: day?.appPaths?[$0.key]) }
             .sorted { $0.ms > $1.ms }
+    }
+
+    /// Tagesverlauf: Minuten je Stunde und Programm (Blöcke an Stundengrenzen geteilt), nur belegte Stunden ±1.
+    var hourly: [HourSlice] {
+        guard let day else { return [] }
+        let hour: Int64 = 3_600_000
+        var minutes: [Int: [String: (Double, String)]] = [:]
+        for block in day.lanes.flatMap(\.blocks) {
+            var t = max(block.tsStart, day.startMs)
+            let end = min(block.tsEnd, day.endMs)
+            while t < end {
+                let h = Int((t - day.startMs) / hour)
+                let next = min(end, day.startMs + Int64(h + 1) * hour)
+                let current = minutes[h, default: [:]][block.appName] ?? (0, block.color)
+                minutes[h, default: [:]][block.appName] = (current.0 + Double(next - t) / 60_000, current.1)
+                t = next
+            }
+        }
+        guard let first = minutes.keys.min(), let last = minutes.keys.max() else { return [] }
+        var slices: [HourSlice] = []
+        for h in max(0, first - 1)...min(23, last + 1) {
+            for (app, value) in minutes[h] ?? [:] {
+                slices.append(HourSlice(hour: h, app: app, minutes: value.0, color: value.1))
+            }
+            if minutes[h] == nil {
+                slices.append(HourSlice(hour: h, app: "", minutes: 0, color: "#000000"))   // leere Stunde zeigen
+            }
+        }
+        return slices
     }
 
     func showEntry(id: Int) {

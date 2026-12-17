@@ -33,6 +33,7 @@ def test_oberflaeche_ruft_dieselben_methoden_wie_die_webseite(app):
     assert "error" not in out and out["result"]["capture_state"] == "recording"
     day = _call(app, "get_day", "2026-01-15")["result"]
     assert day["date"] == "2026-01-15" and day["lanes"] == []
+    assert day["app_paths"] == {}          # nur am Mac: Programmpfade für die App-Symbole
 
 
 def test_interne_und_unbekannte_methoden_sind_gesperrt(app):

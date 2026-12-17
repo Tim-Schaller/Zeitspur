@@ -18,10 +18,10 @@ final class TimelineCanvasView: NSView {
         }
     }
 
-    static let axisHeight: CGFloat = 26
-    static let laneHeight: CGFloat = 46
+    static let axisHeight: CGFloat = 28
+    static let laneHeight: CGFloat = 50
     static let laneGap: CGFloat = 8
-    static let labelWidth: CGFloat = 88
+    static let labelWidth: CGFloat = 100
 
     var content = Content() {
         didSet { if content != oldValue { needsDisplay = true } }
@@ -30,6 +30,33 @@ final class TimelineCanvasView: NSView {
     var onRangeChange: ((ClosedRange<Int64>) -> Void)?
     var onShowWholeDay: (() -> Void)?
     var onStep: ((Int) -> Void)?
+    /// Block unter dem Mauszeiger (leuchtet auf, Fenstertitel als Hinweis).
+    private var hoveredId: Int? {
+        didSet { if hoveredId != oldValue { needsDisplay = true } }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow,
+                                                                .inVisibleRect], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let block = block(at: convert(event.locationInWindow, from: nil))
+        hoveredId = block?.id
+        if let block {
+            let title = block.windowTitle.isEmpty ? displayName(block.appName) : block.windowTitle
+            toolTip = "\(title)\n\(displayName(block.appName)) · \(TimelineStore.clock(block.tsStart)) – \(TimelineStore.clock(block.tsEnd))"
+        } else {
+            toolTip = nil
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hoveredId = nil
+        toolTip = nil
+    }
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
@@ -82,14 +109,25 @@ final class TimelineCanvasView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard content.range.upperBound > content.range.lowerBound else { return }
         drawAxis()
-        let labelFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+        let labelFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        let symbol = NSImage(systemSymbolName: "display", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
         for (index, lane) in content.lanes.enumerated() {
             let lr = laneRect(index)
-            // Spur: ganz zarte Fläche, damit das Glas darüber nicht auf Leere schwebt
-            NSColor.quaternaryLabelColor.withAlphaComponent(0.06).setFill()
-            NSBezierPath(roundedRect: lr.insetBy(dx: -4, dy: -2), xRadius: 10, yRadius: 10).fill()
+            // Spur: weiche Rinne im Glas, die Blöcke liegen darauf
+            NSColor.labelColor.withAlphaComponent(0.06).setFill()
+            NSBezierPath(roundedRect: lr.insetBy(dx: -5, dy: -3), xRadius: 12, yRadius: 12).fill()
+            if let symbol {
+                let tinted = symbol.copy() as! NSImage
+                tinted.isTemplate = true
+                NSGraphicsContext.saveGraphicsState()
+                NSColor.secondaryLabelColor.set()
+                let r = NSRect(x: 4, y: lr.midY - 9, width: 18, height: 16)
+                tinted.draw(in: r, from: .zero, operation: .sourceOver, fraction: 0.85, respectFlipped: true, hints: nil)
+                NSGraphicsContext.restoreGraphicsState()
+            }
             let label = "Monitor \(lane.monitorId)" as NSString
-            label.draw(at: NSPoint(x: 14, y: lr.midY - 8),
+            label.draw(at: NSPoint(x: 26, y: lr.midY - 8),
                        withAttributes: [.font: labelFont, .foregroundColor: NSColor.secondaryLabelColor])
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(rect: lr.insetBy(dx: -2, dy: -4)).addClip()
@@ -132,44 +170,82 @@ final class TimelineCanvasView: NSView {
 
     private func draw(block: Block, in rect: NSRect) {
         let selected = block.id == content.selectedId || (content.selectedId.map { block.ids.contains($0) } ?? false)
-        let path = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
-        NSColor(hex: block.color).withAlphaComponent(selected ? 1 : 0.88).setFill()
+        let hovered = block.id == hoveredId
+        let base = NSColor(hex: block.color)
+        let shape = rect.insetBy(dx: 0.5, dy: hovered || selected ? 0 : 1.5)
+        let radius = min(9, shape.width / 2)
+        let path = NSBezierPath(roundedRect: shape, xRadius: radius, yRadius: radius)
+
+        // Schatten gibt Tiefe; beim Überfahren und gewählt etwas kräftiger
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(selected || hovered ? 0.45 : 0.28)
+        shadow.shadowBlurRadius = selected || hovered ? 7 : 3
+        shadow.shadowOffset = NSSize(width: 0, height: -1.5)
+        shadow.set()
+        base.setFill()
         path.fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        // Verlauf: oben heller, unten satter - wie Licht von oben
+        let top = base.blended(withFraction: hovered ? 0.38 : 0.24, of: .white) ?? base
+        let bottom = base.blended(withFraction: 0.12, of: .black) ?? base
+        NSGradient(starting: top, ending: bottom)?.draw(in: path, angle: -90)
+
+        // Weicher Glanz im oberen Drittel und feiner Rand
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+        let gloss = NSRect(x: shape.minX, y: shape.minY, width: shape.width, height: shape.height * 0.45)
+        NSGradient(starting: NSColor.white.withAlphaComponent(0.22), ending: NSColor.white.withAlphaComponent(0))?
+            .draw(in: gloss, angle: -90)
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor.white.withAlphaComponent(0.12).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+
         if selected {
+            let ring = NSBezierPath(roundedRect: shape.insetBy(dx: -3, dy: -3), xRadius: radius + 3, yRadius: radius + 3)
             NSColor.controlAccentColor.setStroke()
-            path.lineWidth = 2.5
-            path.stroke()
+            ring.lineWidth = 2.5
+            ring.stroke()
         }
-        guard rect.width > 34 else { return }
+        guard shape.width > 40 else { return }
         let textColor = NSColor(hex: block.textColor)
-        let inner = rect.insetBy(dx: 8, dy: 5)
+        let inner = shape.insetBy(dx: 9, dy: 6)
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
-        let title = block.windowTitle.isEmpty ? block.appName : block.windowTitle
+        let title = block.windowTitle.isEmpty ? displayName(block.appName) : block.windowTitle
         (title as NSString).draw(with: NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: 16),
                                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
                                  attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold),
                                               .foregroundColor: textColor, .paragraphStyle: style])
         if inner.height > 26 {
-            (block.appName as NSString).draw(with: NSRect(x: inner.minX, y: inner.minY + 17, width: inner.width, height: 15),
-                                             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                                             attributes: [.font: NSFont.systemFont(ofSize: 11),
-                                                          .foregroundColor: textColor.withAlphaComponent(0.8),
-                                                          .paragraphStyle: style])
+            (displayName(block.appName) as NSString).draw(
+                with: NSRect(x: inner.minX, y: inner.minY + 17, width: inner.width, height: 15),
+                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                             .foregroundColor: textColor.withAlphaComponent(0.8), .paragraphStyle: style])
         }
     }
 
     private func drawNowLine() {
         guard let now = content.nowMs, content.range.contains(now), !content.lanes.isEmpty else { return }
         let px = x(for: now).rounded() + 0.5
+        let bottom = laneRect(content.lanes.count - 1).maxY + 4
         NSColor.systemRed.setStroke()
         let line = NSBezierPath()
         line.move(to: NSPoint(x: px, y: Self.axisHeight - 2))
-        line.line(to: NSPoint(x: px, y: laneRect(content.lanes.count - 1).maxY + 4))
-        line.lineWidth = 1.5
+        line.line(to: NSPoint(x: px, y: bottom))
+        line.lineWidth = 2
         line.stroke()
+        // Etikett "Jetzt 14:23" als kleine rote Kapsel über der Achse
+        let text = "Jetzt \(TimelineStore.clock(now))" as NSString
+        let font = NSFont.systemFont(ofSize: 10.5, weight: .bold)
+        let size = text.size(withAttributes: [.font: font])
+        let pill = NSRect(x: px - size.width / 2 - 7, y: 1, width: size.width + 14, height: size.height + 4)
         NSColor.systemRed.setFill()
-        NSBezierPath(ovalIn: NSRect(x: px - 3.5, y: Self.axisHeight - 6, width: 7, height: 7)).fill()
+        NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
+        text.draw(at: NSPoint(x: pill.minX + 7, y: pill.minY + 2), withAttributes: [.font: font, .foregroundColor: NSColor.white])
     }
 
     // MARK: Bedienung

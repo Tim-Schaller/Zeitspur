@@ -77,27 +77,37 @@ struct RecordingStatusRow: View {
 
 struct TimelineContentView: View {
     @Bindable var store: TimelineStore
-    @State private var confirmPermission = false
-
     var body: some View {
         ZStack(alignment: .bottom) {
+            DayBackdrop(colors: store.usageByApp.prefix(4).map(\.color))
             if let day = store.day, day.totalEntries > 0, let range = store.visibleRange {
                 ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 28) {
-                        TimelineCanvas(
-                            content: .init(lanes: day.lanes, dayStart: day.startMs, dayEnd: day.endMs, range: range,
-                                           selectedId: store.selectedBlock?.id ?? store.entry?.id, nowMs: store.nowMs),
-                            onSelect: { store.select(block: $0); if $0 != nil { store.requestInspector() } },
-                            onRangeChange: { store.visibleRange = $0 },
-                            onShowWholeDay: { store.visibleRange = store.defaultRange(for: day) },
-                            onStep: { store.selectNeighbor($0) })
-                        .frame(height: canvasHeight(lanes: day.lanes.count))
-                        UsageChart(usage: store.usageByApp)
-                            .padding(.horizontal, 20)
+                    VStack(alignment: .leading, spacing: 16) {
+                        StatTiles(day: day, appCount: store.usageByApp.count)
+                        GlassCard(title: "Zeitstrahl", systemImage: "calendar.day.timeline.left") {
+                            TimelineCanvas(
+                                content: .init(lanes: day.lanes, dayStart: day.startMs, dayEnd: day.endMs, range: range,
+                                               selectedId: store.selectedBlock?.id ?? store.entry?.id, nowMs: store.nowMs),
+                                onSelect: { store.select(block: $0); if $0 != nil { store.requestInspector() } },
+                                onRangeChange: { store.visibleRange = $0 },
+                                onShowWholeDay: { store.visibleRange = store.defaultRange(for: day) },
+                                onStep: { store.selectNeighbor($0) })
+                            .frame(height: canvasHeight(lanes: day.lanes.count))
+                        } accessory: {
+                            zoomControls
+                        }
+                        HStack(alignment: .top, spacing: 16) {
+                            GlassCard(title: "Tagesverlauf", systemImage: "chart.bar.fill") {
+                                HourlyChart(slices: store.hourly)
+                            }
+                            GlassCard(title: "Meistbenutzt", systemImage: "star.fill") {
+                                TopApps(usage: store.usageByApp)
+                            }
+                        }
                     }
-                    .padding(.top, 12)
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 80)       // Platz unter der schwebenden Leiste
+                    .padding(.horizontal, 18)
+                    .padding(.top, 14)
+                    .padding(.bottom, 60)       // Platz für Hinweise unten (Pause, Freigabe)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             } else if store.day != nil {
@@ -141,28 +151,26 @@ struct TimelineContentView: View {
                     .glassEffect(.regular, in: .capsule)
             }
             Spacer()
-            if store.day?.totalEntries ?? 0 > 0 {
-                GlassEffectContainer {
-                    HStack(spacing: 0) {
-                        Button { zoom(0.5) } label: { Image(systemName: "plus.magnifyingglass") }
-                            .help("Hineinzoomen (⌘ +)")
-                            .keyboardShortcut("+", modifiers: [.command])
-                        Button { zoom(2) } label: { Image(systemName: "minus.magnifyingglass") }
-                            .help("Herauszoomen (⌘ −)")
-                            .keyboardShortcut("-", modifiers: [.command])
-                        Button {
-                            if let day = store.day { store.visibleRange = store.defaultRange(for: day) }
-                        } label: { Image(systemName: "arrow.left.and.right") }
-                            .help("Ganzen Tag zeigen (⌘ 0)")
-                            .keyboardShortcut("0", modifiers: [.command])
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.title3)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                }
-            }
         }
+    }
+
+    /// Zoom in der Kopfzeile der Zeitstrahl-Karte.
+    private var zoomControls: some View {
+        ControlGroup {
+            Button { zoom(0.5) } label: { Label("Hineinzoomen", systemImage: "plus.magnifyingglass") }
+                .help("Hineinzoomen (⌘ +)")
+                .keyboardShortcut("+", modifiers: [.command])
+            Button { zoom(2) } label: { Label("Herauszoomen", systemImage: "minus.magnifyingglass") }
+                .help("Herauszoomen (⌘ −)")
+                .keyboardShortcut("-", modifiers: [.command])
+            Button {
+                if let day = store.day { store.visibleRange = store.defaultRange(for: day) }
+            } label: { Label("Ganzer Tag", systemImage: "arrow.left.and.right") }
+                .help("Ganzen Tag zeigen (⌘ 0)")
+                .keyboardShortcut("0", modifiers: [.command])
+        }
+        .labelStyle(.iconOnly)
+        .fixedSize()
     }
 
     private func zoom(_ factor: Double) {

@@ -45,7 +45,7 @@ def _on_main(fn, *args) -> None:
 
 # Systemsymbole (SF Symbols) vor den Menüeinträgen - wie in den Menüs von macOS selbst
 SYMBOLS = {
-    "open": "clock.arrow.circlepath", "pause": "pause.circle", "resume": "play.circle", "exclude": "eye.slash",
+    "open": "clock.arrow.circlepath", "settings": "gearshape", "pause": "pause.circle", "resume": "play.circle", "exclude": "eye.slash",
     "delete": "trash", "status": "circle.fill", "stats": "chart.bar", "langdock_line": "network",
     "langdock": "link", "permission": "record.circle", "autostart": "power", "claude": "puzzlepiece.extension",
     "logs": "doc.text.magnifyingglass", "compact": "archivebox", "updates": "arrow.down.circle",
@@ -232,6 +232,7 @@ class MenuBarIcon:
         self._add(menu, "Langdock", key="langdock_line", enabled=False, icon="langdock_line")
         menu.addItem_(NSMenuItem.separatorItem())
         self._add(menu, "Zeitstrahl öffnen", app.show_window, icon="open")
+        self._add(menu, "Einstellungen …", app.open_settings, icon="settings")
         self._add(menu, "Aufnahme pausieren", app.toggle_paused, key="pause", icon="pause")
         self._add(menu, "Aktuelle App ausschließen", self._exclude_current, icon="exclude")
         self._add(menu, "Letzte 15 Minuten löschen", self._delete_recent, icon="delete")

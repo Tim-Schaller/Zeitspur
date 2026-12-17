@@ -79,7 +79,8 @@ struct TimelineContentView: View {
     @Bindable var store: TimelineStore
     var body: some View {
         ZStack(alignment: .bottom) {
-            DayBackdrop(colors: store.usageByApp.prefix(4).map(\.color))
+            WindowMaterial()
+                .ignoresSafeArea()
             if let day = store.day, store.hasContent, let range = store.visibleRange {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 16) {

@@ -4,32 +4,21 @@ import SwiftUI
 
 // MARK: - Hintergrund und Karten
 
-/// Ruhiger Farbschimmer aus den Programmfarben des Tages - gibt dem Glas darüber etwas zu brechen.
-/// Statisch: wird nur neu gezeichnet, wenn sich die Farben ändern (kein Takt, keine Animation).
-struct DayBackdrop: View {
-    let colors: [String]
+/// Durchscheinender Fensterhintergrund (macOS-Material): Der Schreibtisch schimmert gedämpft durch, wie bei
+/// Finder oder Kontrollzentrum. Farbe trägt nur der Inhalt (Blöcke, Balken, Symbole), nicht der Hintergrund.
+struct WindowMaterial: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .underWindowBackground
 
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let spots: [(CGFloat, CGFloat, CGFloat)] = [(0.18, 0.12, 0.55), (0.82, 0.22, 0.5), (0.45, 0.72, 0.6),
-                                                        (0.9, 0.85, 0.45)]
-            ZStack {
-                ForEach(Array(zip(spots.indices, spots)), id: \.0) { index, spot in
-                    let color = colors.isEmpty ? NSColor.controlAccentColor
-                        : NSColor(hex: colors[index % colors.count])
-                    Circle()
-                        .fill(Color(nsColor: color))
-                        .frame(width: w * spot.2, height: w * spot.2)
-                        .position(x: w * spot.0, y: h * spot.1)
-                }
-            }
-            .blur(radius: 90)
-            .opacity(0.24)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .drawingGroup()
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
     }
 }
 

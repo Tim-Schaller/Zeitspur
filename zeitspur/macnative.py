@@ -143,6 +143,12 @@ def show() -> None:
         _on_main(_controller.showTimeline)
 
 
+def show_settings() -> None:
+    """Natives Einstellungsfenster (Menüleiste, ⌘,)."""
+    if _controller is not None:
+        _on_main(_controller.showSettings)
+
+
 def hide() -> None:
     if _controller is not None:
         _on_main(_controller.hideTimeline)

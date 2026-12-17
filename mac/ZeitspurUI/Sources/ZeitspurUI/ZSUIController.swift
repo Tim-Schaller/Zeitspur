@@ -13,6 +13,7 @@ public final class ZSUIController: NSObject {
     private var backend: Backend?
     private var store: TimelineStore?
     private var controller: MainWindowController?
+    private var settings: SettingsWindowController?
     private var refreshTask: Task<Void, Never>?
 
     /// Python übergibt das Objekt mit `callJSON:args:`.
@@ -49,6 +50,14 @@ public final class ZSUIController: NSObject {
         notify("shown")
         Task { await store?.refreshAll() }
         startRefreshing()
+    }
+
+    /// Einstellungsfenster (nativ). Python ruft es auch aus der Menüleiste auf.
+    @objc public func showSettings() {
+        guard let backend else { return }
+        if settings == nil { settings = SettingsWindowController(backend: backend) }
+        NSApp.setActivationPolicy(.regular)
+        settings?.present()
     }
 
     @objc public func hideTimeline() {

@@ -122,6 +122,15 @@ class App:
 
         AppHelper.callAfter(load)
 
+    def open_settings(self) -> None:
+        """Mac, Menüleiste "Einstellungen …": das native Fenster, ohne native Oberfläche die Webseite."""
+        if self._native_active():
+            from . import macnative
+
+            macnative.show_settings()
+        else:
+            self.open_web_page("settings")
+
     def open_web_page(self, page: str) -> None:
         """Mac, Übergang: Einstellungen und Plugins zeigt noch die Webseite (page: "settings" oder "plugins")."""
         import json

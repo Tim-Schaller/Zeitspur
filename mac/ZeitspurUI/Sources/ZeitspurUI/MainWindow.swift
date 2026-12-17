@@ -182,7 +182,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
     }
 
     @objc private func openPlugins() { store.uiEvent("open_plugins") }
-    @objc private func openSettings() { store.uiEvent("open_settings") }
+    @objc private func openSettings() { ZSUIController.shared.showSettings() }
 
     func controlTextDidChange(_ obj: Notification) {
         guard let field = obj.object as? NSSearchField else { return }

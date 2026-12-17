@@ -6,6 +6,7 @@ import uuid
 import pytest
 
 from zeitspur import winutil
+from zeitspur.capture import CaptureState
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Mac-Programmteile")
 
@@ -102,16 +103,39 @@ def test_zweite_instanz_zeigt_das_fenster_der_ersten(monkeypatch):
 
 
 def test_menueleisten_symbol_ohne_animation():
-    """Ein Standbild je Zustand in Retina-Groesse - nie ein Takt, der die Menueleiste neu zeichnen liesse."""
-    from zeitspur import macmenubar
-    from zeitspur.tray import STATE_COLORS, make_icon_image
+    """Schablonen-Bilder wie die Systemsymbole: je Zustand ein Standbild, 1x und Retina - nie ein Takt, der die
+    Menueleiste neu zeichnen liesse."""
+    from zeitspur import macicons, macmenubar
 
-    img = make_icon_image(STATE_COLORS[macmenubar.CaptureState.RECORDING], 36, compact=True)
-    assert img.size == (36, 36) and img.getpixel((0, 0))[3] == 0          # ohne Badge, transparenter Rand
-    ns = macmenubar.icon_image((52, 168, 83))
-    assert tuple(ns.size()) == (18.0, 18.0)
+    for glyph in macicons.GLYPHS:
+        for px in (18, 36):
+            img = macicons.draw_glyph(glyph, px)
+            assert img.size == (px, px) and img.mode == "RGBA"
+            assert {p[:3] for p in img.get_flattened_data()} == {(0, 0, 0)}       # nur Deckkraft, macOS faerbt
+            assert img.getpixel((0, 0))[3] == 0 and img.getpixel((px // 2, px // 2))[3] > 0 or glyph == "paused"
+        ns = macmenubar.icon_image(glyph)
+        assert ns.isTemplate() and tuple(ns.size()) == (18.0, 18.0) and len(ns.representations()) == 2
     source = open(macmenubar.__file__, encoding="utf-8").read()
     assert "threading.Timer" not in source and "_animate" not in source
+
+
+def test_zustaende_haben_eigene_formen():
+    from zeitspur import macicons
+
+    assert macicons.glyph_for(CaptureState.RECORDING) == "recording"
+    assert macicons.glyph_for(CaptureState.PAUSED) == "paused"
+    assert macicons.glyph_for(CaptureState.ERROR) == macicons.glyph_for(CaptureState.NO_DISK) == "problem"
+    assert {macicons.glyph_for(s) for s in (CaptureState.LOCKED, CaptureState.IDLE, CaptureState.STARTING)} == {"rest"}
+    shapes = {g: macicons.draw_glyph(g, 36).tobytes() for g in macicons.GLYPHS}
+    assert len(set(shapes.values())) == len(macicons.GLYPHS)
+
+
+def test_menue_hat_systemsymbole():
+    from zeitspur import macmenubar
+
+    missing = [n for n in macmenubar.SYMBOLS.values() if macmenubar.symbol(n) is None]
+    assert missing == []
+    assert macmenubar.symbol("circle.fill", (52, 168, 83)) is not None
 
 
 def test_menueleiste_liest_die_datenbank_erst_beim_oeffnen(monkeypatch):
@@ -131,7 +155,7 @@ def test_menueleiste_liest_die_datenbank_erst_beim_oeffnen(monkeypatch):
             return "Langdock: aus"
 
     icon = macmenubar.MenuBarIcon(FakeApp())
-    icon.update_state(macmenubar.CaptureState.RECORDING)     # ohne Symbol: nur Text, keine Datenbank
+    icon.update_state(CaptureState.RECORDING)                # ohne Symbol: nur Text, keine Datenbank
     icon.refresh_menu()
     assert calls == []
     monkeypatch.setattr(macmenubar, "_on_main", lambda fn, *a: None)

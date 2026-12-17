@@ -18,13 +18,13 @@ import uuid
 from typing import TYPE_CHECKING
 
 import objc
-from AppKit import (NSApplication, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSVariableStatusItemLength)
+from AppKit import (NSApplication, NSBitmapImageRep, NSColor, NSImage, NSImageSymbolConfiguration, NSMenu,
+                    NSMenuItem, NSStatusBar, NSVariableStatusItemLength)
 from Foundation import NSBundle, NSData, NSObject
 from PyObjCTools import AppHelper
 
-from . import autostart, edition
+from . import autostart, edition, macicons
 from .capture import STATE_LABELS, CaptureState
-from .tray import GREY, STATE_COLORS, make_icon_image
 
 if TYPE_CHECKING:  # pragma: no cover
     from .app import App
@@ -43,13 +43,41 @@ def _on_main(fn, *args) -> None:
         AppHelper.callAfter(fn, *args)
 
 
-def icon_image(color: tuple[int, int, int]):
-    """Ring und Punkt ohne Badge, in doppelter Pixelgroesse fuer Retina."""
-    buf = io.BytesIO()
-    make_icon_image(color, ICON_POINTS * 2, compact=True).save(buf, "PNG")
-    raw = buf.getvalue()
-    image = NSImage.alloc().initWithData_(NSData.dataWithBytes_length_(raw, len(raw)))
-    image.setSize_((ICON_POINTS, ICON_POINTS))
+# Systemsymbole (SF Symbols) vor den Menueeintraegen - wie in den Menues von macOS selbst
+SYMBOLS = {
+    "open": "clock.arrow.circlepath", "pause": "pause.circle", "resume": "play.circle", "exclude": "eye.slash",
+    "delete": "trash", "status": "circle.fill", "stats": "chart.bar", "langdock_line": "network",
+    "langdock": "link", "permission": "record.circle", "autostart": "power", "claude": "puzzlepiece.extension",
+    "logs": "doc.text.magnifyingglass", "compact": "archivebox", "updates": "arrow.down.circle",
+    "quit": "xmark.circle",
+}
+_glyph_cache: dict[str, object] = {}
+
+
+def icon_image(glyph: str):
+    """Schablonen-Bild fuer die Menueleiste (macicons) mit 1x- und Retina-Fassung; macOS faerbt es selbst ein."""
+    if glyph not in _glyph_cache:
+        image = NSImage.alloc().initWithSize_((ICON_POINTS, ICON_POINTS))
+        for scale in (1, 2):
+            buf = io.BytesIO()
+            macicons.draw_glyph(glyph, ICON_POINTS * scale).save(buf, "PNG")
+            raw = buf.getvalue()
+            rep = NSBitmapImageRep.imageRepWithData_(NSData.dataWithBytes_length_(raw, len(raw)))
+            rep.setSize_((ICON_POINTS, ICON_POINTS))
+            image.addRepresentation_(rep)
+        image.setTemplate_(True)
+        _glyph_cache[glyph] = image
+    return _glyph_cache[glyph]
+
+
+def symbol(name: str, color: tuple[int, int, int] | None = None):
+    """SF-Symbol als Bild fuer einen Menueeintrag, wahlweise in einer festen Farbe (Statuspunkt)."""
+    image = NSImage.imageWithSystemSymbolName_accessibilityDescription_(name, None)
+    if image is None:
+        return None
+    if color is not None:
+        tint = NSColor.colorWithSRGBRed_green_blue_alpha_(color[0] / 255, color[1] / 255, color[2] / 255, 1.0)
+        image = image.imageWithSymbolConfiguration_(NSImageSymbolConfiguration.configurationWithPaletteColors_([tint]))
     return image
 
 
@@ -99,7 +127,8 @@ class MenuBarIcon:
         self._item = None
         self._menu = None
         self._target = None
-        self._color = None
+        self._glyph = None
+        self._pending_glyph = "rest"     # Zustand, der vor dem Anlegen des Symbols gemeldet wurde
         self._title = "Zeitspur – startet …"
         self._items: dict[str, object] = {}
         self._actions: dict[int, callable] = {}
@@ -118,10 +147,10 @@ class MenuBarIcon:
             self._target = ZeitspurMenuTarget.alloc().initWithOwner_(self)
             self._item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
             self._item.button().setToolTip_(self._title)
-            self._set_icon(GREY)
             self._menu = self._build_menu()
             self._menu.setDelegate_(self._target)
             self._item.setMenu_(self._menu)
+            self._set_icon(self._pending_glyph)
             self._localize_main_menu()
             NSApplication.sharedApplication().setActivationPolicy_(
                 POLICY_REGULAR if getattr(self.app, "_visible", False) else POLICY_ACCESSORY)
@@ -131,8 +160,12 @@ class MenuBarIcon:
         finally:
             self.ready.set()
 
-    def _add(self, menu, title: str, action=None, *, key: str | None = None, enabled: bool = True):
+    def _add(self, menu, title: str, action=None, *, key: str | None = None, enabled: bool = True,
+             icon: str | None = None):
         item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, "menuAction:" if action else None, "")
+        image = symbol(SYMBOLS[icon]) if icon else None
+        if image is not None:
+            item.setImage_(image)
         if action is not None:
             tag = len(self._actions) + 1
             self._actions[tag] = action
@@ -148,25 +181,26 @@ class MenuBarIcon:
         app = self.app
         menu = NSMenu.alloc().initWithTitle_("Zeitspur")
         menu.setAutoenablesItems_(False)
-        self._add(menu, "Zeitstrahl öffnen", app.show_window)
-        self._add(menu, "Aufnahme pausieren", app.toggle_paused, key="pause")
-        self._add(menu, "Aktuelle App ausschließen", self._exclude_current)
-        self._add(menu, "Letzte 15 Minuten löschen", self._delete_recent)
+        # Status oben, mit farbigem Punkt; ein Klick darauf oeffnet den Zeitstrahl
+        self._add(menu, self._lines["status"], app.show_window, key="status")
+        self._add(menu, self._lines["stats"], app.show_window, key="stats", icon="stats")
+        self._add(menu, "Langdock", key="langdock_line", enabled=False, icon="langdock_line")
         menu.addItem_(NSMenuItem.separatorItem())
-        self._add(menu, self._lines["status"], key="status", enabled=False)
-        self._add(menu, self._lines["stats"], key="stats", enabled=False)
-        self._add(menu, "Langdock", key="langdock_line", enabled=False)
-        self._add(menu, "Langdock-Zugang", app.toggle_langdock, key="langdock")
-        self._add(menu, "Bildschirmaufnahme erlauben …", self._request_permission, key="permission")
+        self._add(menu, "Zeitstrahl öffnen", app.show_window, icon="open")
+        self._add(menu, "Aufnahme pausieren", app.toggle_paused, key="pause", icon="pause")
+        self._add(menu, "Aktuelle App ausschließen", self._exclude_current, icon="exclude")
+        self._add(menu, "Letzte 15 Minuten löschen", self._delete_recent, icon="delete")
+        self._add(menu, "Bildschirmaufnahme erlauben …", self._request_permission, key="permission", icon="permission")
         menu.addItem_(NSMenuItem.separatorItem())
-        self._add(menu, "Beim Anmelden starten", self._toggle_autostart, key="autostart")
-        self._add(menu, "In Claude Desktop eintragen …", self._register_claude)
-        self._add(menu, "Protokolle öffnen", app.open_logs)
-        self._add(menu, "Datenbank komprimieren", self._compact)
-        updates = self._add(menu, "Nach Updates suchen", app.check_updates)
+        self._add(menu, "Langdock-Zugang", app.toggle_langdock, key="langdock", icon="langdock")
+        self._add(menu, "Beim Anmelden starten", self._toggle_autostart, key="autostart", icon="autostart")
+        self._add(menu, "In Claude Desktop eintragen …", self._register_claude, icon="claude")
+        self._add(menu, "Protokolle öffnen", app.open_logs, icon="logs")
+        self._add(menu, "Datenbank komprimieren", self._compact, icon="compact")
+        updates = self._add(menu, "Nach Updates suchen", app.check_updates, icon="updates")
         updates.setHidden_(not edition.UPDATE_CHANNEL)
         menu.addItem_(NSMenuItem.separatorItem())
-        self._add(menu, "Zeitspur beenden", app.request_quit)
+        self._add(menu, "Zeitspur beenden", app.request_quit, icon="quit")
         self._apply_cheap_state()
         return menu
 
@@ -193,21 +227,25 @@ class MenuBarIcon:
                     item.setAction_("quitApp:")
 
     # ---- Zustand ---------------------------------------------------------
-    def _set_icon(self, color: tuple[int, int, int]) -> None:
-        if color == self._color or self._item is None:
+    def _set_icon(self, glyph: str) -> None:
+        self._pending_glyph = glyph
+        if glyph == self._glyph or self._item is None:
             return
-        self._color = color
-        self._item.button().setImage_(icon_image(color))
+        self._glyph = glyph
+        self._item.button().setImage_(icon_image(glyph))
+        status = self._items.get("status")
+        if status is not None:
+            status.setImage_(symbol(SYMBOLS["status"], macicons.GLYPH_COLORS[glyph]))
 
     def update_state(self, state: CaptureState, detail: str = "") -> None:
         label = STATE_LABELS.get(state, state.value)
         if detail and state in (CaptureState.EXCLUDED, CaptureState.RECORDING):
             label = f"{label}: {detail}"
-        color = STATE_COLORS.get(state, GREY)
+        glyph = macicons.glyph_for(state)
         self._title = f"Zeitspur – {label}"
 
         def apply() -> None:
-            self._set_icon(color)       # ein ruhiges Standbild - auch waehrend der Aufnahme
+            self._set_icon(glyph)       # ein ruhiges Standbild - auch waehrend der Aufnahme
             if self._item is not None:
                 self._item.button().setToolTip_(self._title)
 
@@ -223,7 +261,11 @@ class MenuBarIcon:
         if not items:
             return
         try:
-            items["pause"].setState_(NS_ON if self.app.is_paused() else NS_OFF)
+            paused = bool(self.app.is_paused())
+            items["pause"].setTitle_("Aufnahme fortsetzen" if paused else "Aufnahme pausieren")
+            image = symbol(SYMBOLS["resume" if paused else "pause"])
+            if image is not None:
+                items["pause"].setImage_(image)
             installed = bool(self.app.langdock_installed())
             items["langdock"].setHidden_(not installed)
             items["langdock_line"].setHidden_(not installed)

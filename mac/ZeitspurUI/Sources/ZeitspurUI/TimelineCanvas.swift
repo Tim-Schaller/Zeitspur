@@ -61,7 +61,12 @@ final class TimelineCanvasView: NSView {
         var selectedEventId: Int?
         var selectedPlace: Int?
         var nowMs: Int64?
+        /// Hervorgehobene App ("Meistbenutzt"): alles andere gedämpft.
+        var highlightApp: String?
     }
+
+    /// Schmaler als das, und ein Block geht in einem Farbband der vorherrschenden App auf.
+    static let minBlockWidth: CGFloat = 6
 
     static let axisHeight: CGFloat = 28
     static let rowGap: CGFloat = 6
@@ -130,13 +135,7 @@ final class TimelineCanvasView: NSView {
             NSBezierPath(rect: rect.insetBy(dx: -4, dy: -6)).addClip()
             switch row {
             case .monitor(let lane):
-                for block in lane.blocks where visible(block.tsStart, block.tsEnd) {
-                    let picked = content.selectedBlockId.map { block.id == $0 || block.ids.contains($0) } ?? false
-                    let r = span(block.tsStart, block.tsEnd, in: rect)
-                    drawPill(r, color: NSColor(hex: block.color), selected: picked, hovered: hovered == .block(block))
-                    drawText(title: block.windowTitle.isEmpty ? displayName(block.appName) : block.windowTitle,
-                             subtitle: displayName(block.appName), selected: picked, in: r)
-                }
+                drawMonitorLane(lane, in: rect)
             case .events(_, let events):
                 for event in events where visible(event.tsStart, event.tsEnd) {
                     let r = span(event.tsStart, max(event.tsEnd, event.tsStart + 60_000), in: rect, minWidth: 4)
@@ -160,6 +159,79 @@ final class TimelineCanvasView: NSView {
             NSGraphicsContext.restoreGraphicsState()
         }
         drawNowLine(bottom: rects.last?.maxY ?? Self.axisHeight)
+    }
+
+    /// Eine Monitor-Spur: Breite Blöcke einzeln mit Titel; schmale (über den ganzen Tag gezoomt sind das fast alle)
+    /// gehen in ruhigen Farbbändern auf - je Spalte (12 Pixel, über den ganzen Tag gut 6 Minuten) die App mit dem
+    /// größten Anteil, gleiche Nachbarn verschmolzen, feine Fuge zwischen den Bändern. Sonst entstünde bei einem
+    /// echten Tag mit Hunderten Fensterwechseln ein Strichcode. Hineinzoomen zeigt die einzelnen Blöcke.
+    private func drawMonitorLane(_ lane: Lane, in rect: NSRect) {
+        let highlight = content.highlightApp
+        func dimmed(_ app: String) -> Bool { highlight != nil && highlight != app }
+        let bucket: CGFloat = 12
+        let count = Int((rect.width / bucket).rounded(.up)) + 1
+        var weights = [[String: CGFloat]](repeating: [:], count: count)
+        var colors: [String: String] = [:]
+        var wide: [Block] = []
+        for block in lane.blocks where visible(block.tsStart, block.tsEnd) {
+            let r = span(block.tsStart, max(block.tsEnd, block.tsStart), in: rect, minWidth: 0)
+            if r.width >= Self.minBlockWidth {
+                wide.append(block)
+                continue
+            }
+            colors[block.appName] = block.color
+            let start = max(r.minX, rect.minX), end = min(max(r.maxX, r.minX + 1), rect.maxX)
+            var b = Int((start - rect.minX) / bucket)
+            while b < count, CGFloat(b) * bucket + rect.minX < end {
+                let lo = max(start, rect.minX + CGFloat(b) * bucket), hi = min(end, rect.minX + CGFloat(b + 1) * bucket)
+                if hi > lo { weights[b][block.appName, default: 0] += hi - lo }
+                b += 1
+            }
+        }
+        // Bänder: vorherrschende App je Spalte (mind. ein Drittel belegt), gleiche Nachbarn zusammen
+        var runStart = -1
+        var runApp = ""
+        func flush(_ endIndex: Int) {
+            guard runStart >= 0, let hex = colors[runApp] else { return }
+            let r = NSRect(x: rect.minX + CGFloat(runStart) * bucket, y: rect.minY,
+                           width: CGFloat(endIndex - runStart) * bucket - 1.5, height: rect.height)
+            drawPill(r, color: NSColor(hex: hex), selected: false, hovered: false, dimmed: dimmed(runApp))
+            if r.width > 70, !dimmed(runApp) {
+                drawText(title: displayName(runApp), subtitle: nil, selected: false, in: r)
+            }
+        }
+        for (index, column) in weights.enumerated() {
+            let total = column.values.reduce(0, +)
+            let app = total >= bucket / 4 ? (column.max { $0.value < $1.value }?.key ?? "") : ""
+            if app != runApp {
+                flush(index)
+                runStart = app.isEmpty ? -1 : index
+                runApp = app
+            }
+        }
+        flush(count)
+        // Breite Blöcke einzeln obenauf
+        for block in wide {
+            let picked = content.selectedBlockId.map { block.id == $0 || block.ids.contains($0) } ?? false
+            let r = span(block.tsStart, block.tsEnd, in: rect)
+            drawPill(r, color: NSColor(hex: block.color), selected: picked, hovered: hovered == .block(block),
+                     dimmed: dimmed(block.appName))
+            if !dimmed(block.appName) {
+                drawText(title: block.windowTitle.isEmpty ? displayName(block.appName) : block.windowTitle,
+                         subtitle: displayName(block.appName), selected: picked, in: r)
+            }
+        }
+        // Gewählter schmaler Block: Markierung über dem Band, damit man sieht, wo man ist
+        if let id = content.selectedBlockId,
+           let block = lane.blocks.first(where: { $0.id == id || $0.ids.contains(id) }),
+           !wide.contains(where: { $0.id == block.id }), visible(block.tsStart, block.tsEnd) {
+            let r = span(block.tsStart, max(block.tsEnd, block.tsStart), in: rect, minWidth: 0)
+            let mark = NSRect(x: r.midX - 3, y: rect.minY - 3, width: 6, height: rect.height + 6)
+            NSColor.controlAccentColor.setStroke()
+            let path = NSBezierPath(roundedRect: mark, xRadius: 3, yRadius: 3)
+            path.lineWidth = 2.5
+            path.stroke()
+        }
     }
 
     private func visible(_ start: Int64, _ end: Int64) -> Bool {
@@ -207,15 +279,24 @@ final class TimelineCanvasView: NSView {
             line.stroke()
             let text = TimelineStore.clock(t) as NSString
             let size = text.size(withAttributes: [.font: font])
-            text.draw(at: NSPoint(x: px - size.width / 2, y: 4),
-                      withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+            let labelRect = NSRect(x: px - size.width / 2, y: 4, width: size.width, height: size.height)
+            if !(nowPillRect()?.insetBy(dx: -6, dy: 0).intersects(labelRect) ?? false) {
+                text.draw(at: labelRect.origin, withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+            }
             t += step
         }
     }
 
     /// Ein Element wie ein Termin im Kalender von macOS: flache, durchscheinende Fläche in der Farbe, links ein
     /// schmaler Farbstreifen. Gewählt: satt gefüllt. Kein Verlauf, kein Glanz, kein Schatten.
-    private func drawPill(_ rect: NSRect, color base: NSColor, selected: Bool, hovered: Bool, hatched: Bool = false) {
+    private func drawPill(_ rect: NSRect, color base: NSColor, selected: Bool, hovered: Bool, hatched: Bool = false,
+                          dimmed: Bool = false) {
+        if dimmed {
+            let shape = rect.insetBy(dx: 0.5, dy: 0)
+            base.withAlphaComponent(0.12).setFill()
+            NSBezierPath(roundedRect: shape, xRadius: min(6, shape.width / 2), yRadius: min(6, shape.width / 2)).fill()
+            return
+        }
         let shape = rect.insetBy(dx: 0.5, dy: 0)
         let radius = min(6, shape.width / 2)
         let path = NSBezierPath(roundedRect: shape, xRadius: radius, yRadius: radius)
@@ -297,6 +378,17 @@ final class TimelineCanvasView: NSView {
         return candidates.first { !$0.isEmpty && ($0 as NSString).size(withAttributes: [.font: font]).width + 18 <= width } ?? ""
     }
 
+    /// Wo die Kapsel "Jetzt 14:23" steht (für die Achse, die dort keine Uhrzeit schreibt).
+    private func nowPillRect() -> NSRect? {
+        guard let now = content.nowMs, content.range.contains(now), !content.rows.isEmpty else { return nil }
+        let px = x(for: now).rounded() + 0.5
+        let size = ("Jetzt \(TimelineStore.clock(now))" as NSString)
+            .size(withAttributes: [.font: NSFont.systemFont(ofSize: 10.5, weight: .bold)])
+        let width = size.width + 14
+        let x0 = min(max(px - width / 2, plotRect.minX), plotRect.maxX - width)   // nie über den Rand hinaus
+        return NSRect(x: x0, y: 1, width: width, height: size.height + 4)
+    }
+
     private func drawNowLine(bottom: CGFloat) {
         guard let now = content.nowMs, content.range.contains(now), !content.rows.isEmpty else { return }
         let px = x(for: now).rounded() + 0.5
@@ -308,8 +400,7 @@ final class TimelineCanvasView: NSView {
         line.stroke()
         let text = "Jetzt \(TimelineStore.clock(now))" as NSString
         let font = NSFont.systemFont(ofSize: 10.5, weight: .bold)
-        let size = text.size(withAttributes: [.font: font])
-        let pill = NSRect(x: px - size.width / 2 - 7, y: 1, width: size.width + 14, height: size.height + 4)
+        guard let pill = nowPillRect() else { return }
         NSColor.systemRed.setFill()
         NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
         text.draw(at: NSPoint(x: pill.minX + 7, y: pill.minY + 2), withAttributes: [.font: font, .foregroundColor: NSColor.white])
@@ -321,8 +412,12 @@ final class TimelineCanvasView: NSView {
         for (row, rect) in zip(content.rows, rowRects()) where rect.insetBy(dx: 0, dy: -3).contains(point) {
             switch row {
             case .monitor(let lane):
-                return lane.blocks.last { span($0.tsStart, $0.tsEnd, in: rect).insetBy(dx: -2, dy: 0).contains(point) }
-                    .map { .block($0) }
+                // Der Block zur Uhrzeit unter dem Zeiger; in Bändern (schmale Blöcke) der nächstgelegene
+                let t = ms(for: point.x)
+                let tolerance = Int64(4 * CGFloat(content.range.upperBound - content.range.lowerBound) / plotRect.width)
+                let near = lane.blocks.filter { $0.tsStart - tolerance <= t && t <= max($0.tsEnd, $0.tsStart) + tolerance }
+                let hit = near.min { abs(($0.tsStart + $0.tsEnd) / 2 - t) < abs(($1.tsStart + $1.tsEnd) / 2 - t) }
+                return hit.map { .block($0) }
             case .events(_, let events):
                 return events.last {
                     span($0.tsStart, max($0.tsEnd, $0.tsStart + 60_000), in: rect, minWidth: 4).insetBy(dx: -2, dy: 0).contains(point)

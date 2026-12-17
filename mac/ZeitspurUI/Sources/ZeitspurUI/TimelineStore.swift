@@ -15,6 +15,8 @@ final class TimelineStore {
     var selectedBlock: Block?
     var selectedEvent: DayEvent?
     var selectedPlace: Int?
+    /// In "Meistbenutzt" angeklickte App: im Zeitstrahl hervorgehoben, alles andere gedämpft.
+    var highlightApp: String?
     var entry: Entry?
     var image: NSImage?
     /// Zählt Wünsche, den Inspector aufzuklappen (Klick auf einen Block, Suchtreffer).
@@ -115,7 +117,7 @@ final class TimelineStore {
     var subtitle: String {
         guard let day, day.totalEntries > 0 else { return day == nil ? "" : "Keine Aufnahmen" }
         var parts = [TimelineStore.count(day.totalEntries, "Eintrag", "Einträge"),
-                     "aktiv \(TimelineStore.durationText(ms: day.activeMs))"]
+                     "aktiv \(TimelineStore.durationText(ms: activeMs))"]
         if let first = day.firstMs, let last = day.lastMs {
             parts.append("\(TimelineStore.clock(first)) – \(TimelineStore.clock(last))")
         }
@@ -132,6 +134,7 @@ final class TimelineStore {
     func go(toDay key: String) {
         guard key != dayKey else { return }
         dayKey = key
+        highlightApp = nil
         selectedBlock = nil
         selectedEvent = nil
         selectedPlace = nil
@@ -246,41 +249,75 @@ final class TimelineStore {
         }
     }
 
-    /// Nutzungsdauer je Programm (Summe der Blöcke aller Monitore, größte zuerst).
+    /// Nutzungsdauer je Programm, größte zuerst. Gleichzeitig auf mehreren Monitoren zählt einmal (Vereinigung der
+    /// Zeiträume), sonst käme ein Tag mit drei Monitoren auf das Dreifache.
     var usageByApp: [AppUsage] {
-        var totals: [String: (Int64, String)] = [:]
+        var spans: [String: [(Int64, Int64)]] = [:]
+        var colors: [String: String] = [:]
         for block in day?.lanes.flatMap(\.blocks) ?? [] {
-            let current = totals[block.appName] ?? (0, block.color)
-            totals[block.appName] = (current.0 + max(0, block.tsEnd - block.tsStart), current.1)
+            spans[block.appName, default: []].append((block.tsStart, max(block.tsEnd, block.tsStart)))
+            colors[block.appName] = colors[block.appName] ?? block.color
         }
-        return totals.map { AppUsage(name: $0.key, ms: $0.value.0, color: $0.value.1, path: day?.appPaths?[$0.key]) }
-            .sorted { $0.ms > $1.ms }
+        return spans.map { app, list in
+            AppUsage(name: app, ms: Self.unionLength(list), color: colors[app] ?? "#8e8e93", path: day?.appPaths?[app])
+        }
+        .filter { $0.ms > 0 }
+        .sorted { $0.ms > $1.ms }
     }
 
-    /// Tagesverlauf: Minuten je Stunde und Programm (Blöcke an Stundengrenzen geteilt), nur belegte Stunden ±1.
+    /// Aktive Zeit des Tages: Vereinigung aller Blöcke über alle Monitore.
+    var activeMs: Int64 {
+        Self.unionLength((day?.lanes.flatMap(\.blocks) ?? []).map { ($0.tsStart, max($0.tsEnd, $0.tsStart)) })
+    }
+
+    /// Länge der Vereinigung von Zeiträumen (überlappende zählen einmal).
+    static func unionLength(_ spans: [(Int64, Int64)]) -> Int64 {
+        var total: Int64 = 0
+        var current: (Int64, Int64)?
+        for span in spans.sorted(by: { $0.0 < $1.0 }) {
+            if let c = current, span.0 <= c.1 {
+                current = (c.0, max(c.1, span.1))
+            } else {
+                if let c = current { total += c.1 - c.0 }
+                current = span
+            }
+        }
+        if let c = current { total += c.1 - c.0 }
+        return total
+    }
+
+    /// Tagesverlauf: je Stunde die aktiven Minuten (Vereinigung über alle Monitore, also höchstens 60), aufgeteilt
+    /// nach dem Anteil der Programme in dieser Stunde. Nur belegte Stunden ±1.
     var hourly: [HourSlice] {
         guard let day else { return [] }
         let hour: Int64 = 3_600_000
-        var minutes: [Int: [String: (Double, String)]] = [:]
+        var perApp: [Int: [String: [(Int64, Int64)]]] = [:]
+        var all: [Int: [(Int64, Int64)]] = [:]
+        var colors: [String: String] = [:]
         for block in day.lanes.flatMap(\.blocks) {
+            colors[block.appName] = colors[block.appName] ?? block.color
             var t = max(block.tsStart, day.startMs)
-            let end = min(block.tsEnd, day.endMs)
+            let end = min(max(block.tsEnd, block.tsStart), day.endMs)
             while t < end {
                 let h = Int((t - day.startMs) / hour)
                 let next = min(end, day.startMs + Int64(h + 1) * hour)
-                let current = minutes[h, default: [:]][block.appName] ?? (0, block.color)
-                minutes[h, default: [:]][block.appName] = (current.0 + Double(next - t) / 60_000, current.1)
+                perApp[h, default: [:]][block.appName, default: []].append((t, next))
+                all[h, default: []].append((t, next))
                 t = next
             }
         }
-        guard let first = minutes.keys.min(), let last = minutes.keys.max() else { return [] }
+        guard let first = all.keys.min(), let last = all.keys.max() else { return [] }
         var slices: [HourSlice] = []
         for h in max(0, first - 1)...min(23, last + 1) {
-            for (app, value) in minutes[h] ?? [:] {
-                slices.append(HourSlice(hour: h, app: app, minutes: value.0, color: value.1))
-            }
-            if minutes[h] == nil {
+            guard let apps = perApp[h] else {
                 slices.append(HourSlice(hour: h, app: "", minutes: 0, color: "#000000"))   // leere Stunde zeigen
+                continue
+            }
+            let active = Double(Self.unionLength(all[h] ?? [])) / 60_000
+            let parts = apps.mapValues { Double(Self.unionLength($0)) / 60_000 }
+            let sum = max(parts.values.reduce(0, +), 0.0001)
+            for (app, minutes) in parts {
+                slices.append(HourSlice(hour: h, app: app, minutes: minutes / sum * active, color: colors[app] ?? "#8e8e93"))
             }
         }
         return slices

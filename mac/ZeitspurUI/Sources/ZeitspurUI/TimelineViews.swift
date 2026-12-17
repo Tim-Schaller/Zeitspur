@@ -56,9 +56,10 @@ struct RecordingStatusRow: View {
                 Text(store.state?.captureLabel ?? "Zeitspur startet …")
                     .lineLimit(1)
                 if let pending = store.state?.stats?.pendingOcr, pending > 0 {
-                    Text(pending == 1 ? "1 Bild wartet auf Texterkennung" : "\(pending) Bilder warten auf Texterkennung")
+                    Text(pending == 1 ? "1 Bild noch ohne Text" : "\(pending) Bilder noch ohne Text")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .help("Die Texterkennung holt sie nach – im Akkubetrieb erst am Netzteil.")
                 }
             }
         }
@@ -84,7 +85,7 @@ struct TimelineContentView: View {
             if let day = store.day, store.hasContent, let range = store.visibleRange {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 16) {
-                        StatTiles(day: day, appCount: store.usageByApp.count)
+                        StatTiles(day: day, appCount: store.usageByApp.count, activeMs: store.activeMs)
                         GlassCard(title: "Zeitstrahl", systemImage: "calendar.day.timeline.left") {
                             let rows = store.rows
                             TimelineCanvas(
@@ -92,7 +93,7 @@ struct TimelineContentView: View {
                                                selectedBlockId: store.selectedBlock?.id
                                                    ?? (store.selectedEvent == nil && store.selectedPlace == nil ? store.entry?.id : nil),
                                                selectedEventId: store.selectedEvent?.id, selectedPlace: store.selectedPlace,
-                                               nowMs: store.nowMs),
+                                               nowMs: store.nowMs, highlightApp: store.highlightApp),
                                 onPick: { store.pick($0) },
                                 onRangeChange: { store.visibleRange = $0 },
                                 onShowWholeDay: { store.visibleRange = store.defaultRange(for: day) },
@@ -107,10 +108,10 @@ struct TimelineContentView: View {
                         if !store.usageByApp.isEmpty {
                             HStack(alignment: .top, spacing: 16) {
                                 GlassCard(title: "Tagesverlauf", systemImage: "chart.bar.fill") {
-                                    HourlyChart(slices: store.hourly)
+                                    HourlyChart(slices: store.hourly, highlight: store.highlightApp)
                                 }
                                 GlassCard(title: "Meistbenutzt", systemImage: "star.fill") {
-                                    TopApps(usage: store.usageByApp)
+                                    TopApps(usage: store.usageByApp, highlight: $store.highlightApp)
                                 }
                             }
                         }
@@ -277,7 +278,7 @@ struct EntryInspector: View {
                     }
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                         row("Zeit", "\(entry.startLabel) – \(entry.endLabel)")
-                        row("Dauer", entry.durationLabel)
+                        row("Dauer", entry.tsEnd > entry.tsStart ? entry.durationLabel : "Einzelbild")
                         row("Bildschirm", "Monitor \(entry.monitorId) · \(entry.width) × \(entry.height)")
                         row("Text", entry.ocrStatusLabel)
                     }

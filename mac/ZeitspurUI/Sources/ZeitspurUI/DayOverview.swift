@@ -60,11 +60,12 @@ extension GlassCard where Accessory == EmptyView {
 struct StatTiles: View {
     let day: Day
     let appCount: Int
+    let activeMs: Int64
 
     var body: some View {
         GlassEffectContainer(spacing: 14) {
             HStack(spacing: 14) {
-                tile("Aktive Zeit", value: TimelineStore.durationText(ms: day.activeMs), symbol: "clock.fill", tint: .blue)
+                tile("Aktive Zeit", value: TimelineStore.durationText(ms: activeMs), symbol: "clock.fill", tint: .blue)
                 tile("Einträge", value: "\(day.totalEntries)", symbol: "photo.stack.fill", tint: .purple)
                 tile("Programme", value: "\(appCount)", symbol: "square.grid.2x2.fill", tint: .orange)
                 if let first = day.firstMs, let last = day.lastMs {
@@ -97,6 +98,7 @@ struct StatTiles: View {
 
 struct HourlyChart: View {
     let slices: [HourSlice]
+    var highlight: String?
 
     var body: some View {
         // Kategorien "08", "09" ... in Tagesreihenfolge; leere Stunden bleiben als Lücke sichtbar
@@ -104,7 +106,8 @@ struct HourlyChart: View {
         Chart(sorted) { slice in
             BarMark(x: .value("Stunde", String(format: "%02d", slice.hour)), y: .value("Minuten", slice.minutes),
                     width: .ratio(0.72))
-                .foregroundStyle(Color(nsColor: NSColor(hex: slice.color)).gradient)
+                .foregroundStyle(Color(nsColor: NSColor(hex: slice.color)))
+                .opacity(highlight == nil || highlight == slice.app ? 1 : 0.2)
                 .cornerRadius(3)
         }
         .chartYScale(domain: 0.0...60.0)
@@ -122,6 +125,7 @@ struct HourlyChart: View {
             }
         }
         .chartLegend(.hidden)
+        .chartPlotStyle { $0.clipped() }
         .frame(height: 170)
     }
 }
@@ -130,13 +134,26 @@ struct HourlyChart: View {
 
 struct TopApps: View {
     let usage: [AppUsage]
-    private let maxRows = 6
+    @Binding var highlight: String?
+    private let maxRows = 7
 
     var body: some View {
         let total = max(1, usage.reduce(Int64(0)) { $0 + $1.ms })
         let longest = max(1, usage.first?.ms ?? 1)
         VStack(spacing: 10) {
             ForEach(usage.prefix(maxRows)) { app in
+                Button {
+                    highlight = highlight == app.name ? nil : app.name
+                } label: {
+                    row(app, total: total, longest: longest)
+                }
+                .buttonStyle(.plain)
+                .help(highlight == app.name ? "Hervorhebung aufheben" : "Im Zeitstrahl hervorheben")
+            }
+        }
+    }
+
+    private func row(_ app: AppUsage, total: Int64, longest: Int64) -> some View {
                 HStack(spacing: 12) {
                     AppIcon(name: app.name, path: app.path, color: app.color)
                         .frame(width: 30, height: 30)
@@ -164,8 +181,11 @@ struct TopApps: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 38, alignment: .trailing)
                 }
-            }
-        }
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .background(highlight == app.name ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .opacity(highlight == nil || highlight == app.name ? 1 : 0.45)
+                .contentShape(Rectangle())
     }
 }
 

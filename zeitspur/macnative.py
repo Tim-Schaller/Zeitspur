@@ -149,6 +149,12 @@ def show_settings() -> None:
         _on_main(_controller.showSettings)
 
 
+def show_plugins() -> None:
+    """Natives Plugin-Fenster."""
+    if _controller is not None:
+        _on_main(_controller.showPlugins)
+
+
 def hide() -> None:
     if _controller is not None:
         _on_main(_controller.hideTimeline)

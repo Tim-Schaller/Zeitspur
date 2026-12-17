@@ -181,7 +181,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
         Task { await store.togglePause() }
     }
 
-    @objc private func openPlugins() { store.uiEvent("open_plugins") }
+    @objc private func openPlugins() { ZSUIController.shared.showPlugins() }
     @objc private func openSettings() { ZSUIController.shared.showSettings() }
 
     func controlTextDidChange(_ obj: Notification) {

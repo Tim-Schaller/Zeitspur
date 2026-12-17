@@ -14,6 +14,7 @@ public final class ZSUIController: NSObject {
     private var store: TimelineStore?
     private var controller: MainWindowController?
     private var settings: SettingsWindowController?
+    private var pluginsWindow: PluginsWindowController?
     private var refreshTask: Task<Void, Never>?
 
     /// Python übergibt das Objekt mit `callJSON:args:`.
@@ -58,6 +59,14 @@ public final class ZSUIController: NSObject {
         if settings == nil { settings = SettingsWindowController(backend: backend) }
         NSApp.setActivationPolicy(.regular)
         settings?.present()
+    }
+
+    /// Plugin-Fenster (nativ).
+    @objc public func showPlugins() {
+        guard let backend else { return }
+        if pluginsWindow == nil { pluginsWindow = PluginsWindowController(backend: backend) }
+        NSApp.setActivationPolicy(.regular)
+        pluginsWindow?.present()
     }
 
     @objc public func hideTimeline() {

@@ -125,18 +125,18 @@ def main() -> int:
     parser.add_argument("--ordner", type=Path, default=Path(tempfile.gettempdir()) / "zeitspur-testinstanz")
     parser.add_argument("--demo", type=int, metavar="TAGE", default=0,
                         help="erfundene Einträge für so viele Tage (bis heute) statt echter Aufnahmen")
-    parser.add_argument("--oeffnen", choices=["einstellungen"], help="nach dem Start zusätzlich dieses Fenster öffnen")
+    parser.add_argument("--oeffnen", choices=["einstellungen", "plugins"], help="nach dem Start zusätzlich dieses Fenster öffnen")
     args, rest = parser.parse_known_args()
     _prepare(args.ordner)
     _patch()
     if args.demo:
         sys.path.insert(0, str(ROOT))
         _seed_demo(args.demo)
-    if args.oeffnen == "einstellungen":
+    if args.oeffnen:
         def open_later():
             time.sleep(25)
             from zeitspur import macnative
-            macnative.show_settings()
+            (macnative.show_settings if args.oeffnen == "einstellungen" else macnative.show_plugins)()
         threading.Thread(target=open_later, daemon=True).start()
     from zeitspur import service_main
 

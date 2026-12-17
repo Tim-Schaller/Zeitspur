@@ -355,7 +355,10 @@ class Bridge:
             "update": app.update_status(),   # None ohne Update-Kanal (eigener Build, Quelltext)
         }
         if sys.platform == "darwin":
+            from .. import winutil
+
             info["platform"] = "mac"     # nur Texte der Oberflaeche (Menueleiste statt Infobereich ...)
+            info["screen_capture_allowed"] = bool(winutil.screen_capture_allowed())
         if info["ready"]:
             info["stats"] = app.status_summary()
         return info
@@ -656,6 +659,18 @@ class Bridge:
 
     def open_logs(self) -> bool:
         self._app.open_logs()
+        return True
+
+    def request_screen_capture(self) -> bool:
+        """Mac: Freigabe fuer Bildschirmaufnahmen anfragen und die passende Seite der Systemeinstellungen oeffnen."""
+        if sys.platform != "darwin":
+            return False
+        from .. import winutil
+
+        try:
+            winutil.open_screen_capture_settings()
+        except OSError:
+            return False
         return True
 
     def open_data_dir(self) -> bool:

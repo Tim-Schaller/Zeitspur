@@ -337,6 +337,11 @@ class App:
             self.engine = VisionEngine(lang=cfg.ocr_language, psm=cfg.ocr_psm, min_confidence=cfg.ocr_min_confidence)
         else:
             self.engine = TesseractEngine(lang=cfg.ocr_language, psm=cfg.ocr_psm, min_confidence=cfg.ocr_min_confidence)
+        if sys.platform == "darwin" and not winutil.screen_capture_allowed():
+            # Wie richtige Mac-Apps: macOS zeigt beim ersten Mal den Systemdialog und nimmt Zeitspur in die Liste
+            # der Systemeinstellungen auf - dort muss man es nur noch einschalten
+            log.info("Freigabe fuer Bildschirmaufnahmen fehlt - macOS wird gefragt")
+            winutil.request_screen_capture_access()
         if self.engine.available():
             missing = self.engine.missing_languages()
             if missing:

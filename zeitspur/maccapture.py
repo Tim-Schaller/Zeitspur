@@ -23,9 +23,9 @@ log = logging.getLogger(__name__)
 
 TIMEOUT_S = 10.0
 
-PERMISSION_MESSAGE = ("Zeitspur hat keine Freigabe für Bildschirmaufnahmen. Bitte in den Systemeinstellungen unter "
-                      "„Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme“ Zeitspur einschalten und "
-                      "Zeitspur danach neu starten.")
+PERMISSION_MESSAGE = ("Zeitspur braucht noch die Freigabe für Bildschirmaufnahmen: in den Systemeinstellungen unter "
+                      "„Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme“ Zeitspur einschalten. macOS "
+                      "startet Zeitspur danach neu.")
 
 
 class ScreenCapturePermissionError(RuntimeError):

@@ -121,6 +121,9 @@
     if (!info.first_run) {
       if (!info.tesseract_available) showBanner("Texterkennung nicht verfügbar: tesseract.exe wurde nicht gefunden. Screenshots werden gespeichert, aber die Volltextsuche bleibt leer.", true);
       else if (info.capture_state === "no_disk") showBanner("Zu wenig freier Speicherplatz – die Aufnahme ist pausiert.", true);
+      else if (info.capture_state === "error" && info.platform === "mac" && info.screen_capture_allowed === false)
+        showBanner("Zeitspur braucht noch die Freigabe für Bildschirmaufnahmen. Danach startet macOS Zeitspur einmal neu.", true,
+          { label: "Freigabe erteilen", run: () => state.api.request_screen_capture() });
       else if (info.capture_state === "error") showBanner("Aufnahmefehler: " + (info.capture_detail || "siehe Protokoll"), true);
       else if (info.capture_state === "paused") showBanner(`Die Aufnahme ist pausiert. Über „Fortsetzen“ oder ${info.platform === "mac" ? "das Zeitspur-Menü in der Menüleiste" : "das Tray-Menü"} geht es weiter.`);
       else showBanner("");

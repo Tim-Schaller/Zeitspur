@@ -139,6 +139,28 @@ class ZeitspurMenuTarget(NSObject):
         self.owner._dispatch_quit()
 
 
+NS_TERMINATE_NOW = 1
+
+
+class ZeitspurAppDelegate(NSObject):
+    """Ersetzt den App-Delegaten von pywebview. Der fragte vor dem Beenden die Fenster - und Zeitspurs Fenster
+    "schliesst" nur in die Menueleiste. So haette Zeitspur das Abmelden und Neustarten des Macs blockiert und
+    "Beenden & erneut oeffnen" (nach der Freigabe fuer Bildschirmaufnahmen) ignoriert."""
+
+    def initWithOwner_(self, owner):
+        self = objc.super(ZeitspurAppDelegate, self).init()
+        if self is None:
+            return None
+        self.owner = owner
+        return self
+
+    def applicationShouldTerminate_(self, sender):
+        return self.owner._system_quit()
+
+    def applicationSupportsSecureRestorableState_(self, app):
+        return True
+
+
 class MenuBarIcon:
     def __init__(self, app: "App"):
         self.app = app
@@ -147,6 +169,7 @@ class MenuBarIcon:
         self._item = None
         self._menu = None
         self._target = None
+        self._delegate = None
         self._glyph = None
         self._pending_glyph = "rest"     # Zustand, der vor dem Anlegen des Symbols gemeldet wurde
         self._title = "Zeitspur – startet …"
@@ -172,6 +195,8 @@ class MenuBarIcon:
             self._item.setMenu_(self._menu)
             self._set_icon(self._pending_glyph)
             self._localize_main_menu()
+            self._delegate = ZeitspurAppDelegate.alloc().initWithOwner_(self)
+            NSApplication.sharedApplication().setDelegate_(self._delegate)
             NSApplication.sharedApplication().setActivationPolicy_(
                 POLICY_REGULAR if getattr(self.app, "_visible", False) else POLICY_ACCESSORY)
             log.info("Menüleisten-Symbol angelegt (sichtbar: %s)", bool(self._item.isVisible()))
@@ -358,6 +383,21 @@ class MenuBarIcon:
     def _dispatch_quit(self) -> None:
         threading.Thread(target=self.app.request_quit, name="menubar-quit", daemon=True).start()
 
+    def _system_quit(self) -> int:
+        """macOS will Zeitspur beenden (Abmelden, Neustart, "Beenden & erneut oeffnen"): sauber herunterfahren -
+        Aufnahme beenden, Puffer schreiben, Datenbank schliessen - und dann wirklich beenden."""
+        log.info("macOS beendet Zeitspur (Abmelden, Neustart oder „Beenden & erneut öffnen“)")
+        try:
+            self.app.shutdown()
+        except Exception:
+            log.exception("Herunterfahren fehlgeschlagen")
+        for handler in logging.getLogger().handlers:
+            try:
+                handler.flush()
+            except Exception:
+                pass
+        return NS_TERMINATE_NOW
+
     def _exclude_current(self) -> None:
         name = self.app.exclude_current_app()
         self.notify(f"„{name}“ wird ab jetzt nicht mehr aufgenommen." if name else "Kein Vordergrundfenster erkannt.")
@@ -397,10 +437,7 @@ class MenuBarIcon:
     def _request_permission(self) -> None:
         from . import winutil
 
-        winutil.request_screen_capture_access()
-        winutil.open_external(winutil.SCREEN_CAPTURE_SETTINGS_URL)
-        self.notify("Bitte Zeitspur unter „Bildschirm- & Systemaudioaufnahme“ einschalten und Zeitspur danach "
-                    "neu starten.")
+        winutil.open_screen_capture_settings()
 
     # ---- Mitteilungen ----------------------------------------------------
     def notify(self, message: str, title: str = "Zeitspur") -> None:

@@ -245,3 +245,50 @@ def test_csp_der_oberflaeche_bleibt_streng():
     html = build_html()
     csp = html.split('http-equiv="Content-Security-Policy" content="', 1)[1].split('"', 1)[0]
     assert "unsafe-eval" not in csp and "unsafe-inline" not in csp and "script-src 'nonce-" in csp
+
+
+def test_beenden_durch_macos_faehrt_sauber_herunter():
+    """Abmelden, Neustart, „Beenden & erneut öffnen“: Zeitspur beendet sich wirklich - statt das Fenster zu verstecken."""
+    from zeitspur import macmenubar
+
+    calls = []
+
+    class FakeApp:
+        def shutdown(self):
+            calls.append("shutdown")
+
+    delegate = macmenubar.ZeitspurAppDelegate.alloc().initWithOwner_(macmenubar.MenuBarIcon(FakeApp()))
+    assert delegate.applicationShouldTerminate_(None) == macmenubar.NS_TERMINATE_NOW
+    assert calls == ["shutdown"]
+    assert delegate.applicationSupportsSecureRestorableState_(None)
+
+
+def test_freigabe_knopf_oeffnet_die_systemeinstellungen(monkeypatch):
+    from zeitspur.timeline_ui.bridge import Bridge
+
+    opened, asked = [], []
+    monkeypatch.setattr(winutil, "open_external", opened.append)
+    monkeypatch.setattr(winutil, "request_screen_capture_access", lambda: asked.append(1) or False)
+    bridge = Bridge.__new__(Bridge)
+    assert bridge.request_screen_capture() is True
+    assert asked == [1] and opened == [winutil.SCREEN_CAPTURE_SETTINGS_URL]
+    assert "Privacy_ScreenCapture" in opened[0]
+
+
+def test_start_fragt_macos_nach_der_freigabe(monkeypatch, storage):
+    from zeitspur import app as app_mod
+    from zeitspur.config import Config
+
+    asked = []
+    monkeypatch.setattr(winutil, "screen_capture_allowed", lambda: False)
+    monkeypatch.setattr(winutil, "request_screen_capture_access", lambda: asked.append(1) or False)
+    for cls in ("CaptureLoop", "MaintenanceJob", "EventSyncThread", "PluginObserverThread", "OcrWorker"):
+        monkeypatch.setattr(app_mod, cls, lambda *a, **k: type("T", (), {"start": lambda self: None})())
+    host = app_mod.App.__new__(app_mod.App)
+    host.cfg, host.storage, host.stop_event, host.autostart = Config(), storage, threading.Event(), False
+    host.ocr_worker = None
+    monkeypatch.setattr(app_mod.App, "_apply_langdock", lambda self: None)
+    monkeypatch.setattr(app_mod.App, "_on_capture_state", lambda self, s, d: None)
+    monkeypatch.setattr(app_mod.App, "_on_cleanup_report", lambda self, r: None)
+    app_mod.App.start_workers(host)
+    assert asked == [1]

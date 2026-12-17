@@ -28,6 +28,7 @@ __all__ = [
     "lower_process_priority", "set_thread_low_priority", "set_thread_background_mode", "SingleInstance",
     "create_event", "signal_event", "wait_for_events", "close_handle", "message_box", "ensure_window_on_screen",
     "screen_capture_allowed", "request_screen_capture_access", "SCREEN_CAPTURE_SETTINGS_URL", "open_external",
+    "open_screen_capture_settings",
 ]
 
 # Fenster dieser Prozesse sind Teil des Systems (Menueleiste, Dock, Mitteilungen) und nie "das Fenster" einer App
@@ -387,13 +388,35 @@ def screen_capture_allowed() -> bool:
 
 
 def request_screen_capture_access() -> bool:
-    """Bittet macOS um die Freigabe (zeigt beim ersten Mal den Systemdialog). Wirksam erst nach einem Neustart."""
-    try:
-        import Quartz
+    """Bittet macOS um die Freigabe: Beim ersten Mal erscheint der Systemdialog, und Zeitspur steht danach in den
+    Systemeinstellungen in der Liste - man muss es dort nur noch einschalten, nicht von Hand hinzufuegen. Laeuft
+    im Hauptthread (aus einem Nebenthread ignoriert macOS die Anfrage). Wirksam erst nach einem Neustart."""
+    def ask() -> bool:
+        try:
+            import Quartz
 
-        return bool(Quartz.CGRequestScreenCaptureAccess())
+            return bool(Quartz.CGRequestScreenCaptureAccess())
+        except Exception:
+            log.debug("Freigabe nicht anfragbar", exc_info=True)
+            return False
+
+    if threading.current_thread() is threading.main_thread():
+        return ask()
+    try:
+        from PyObjCTools import AppHelper
+
+        AppHelper.callAfter(ask)
     except Exception:
-        return False
+        log.debug("Freigabe nicht anfragbar", exc_info=True)
+    return False
+
+
+def open_screen_capture_settings() -> None:
+    """Freigabe anfragen und die Systemeinstellungen direkt bei "Bildschirm- & Systemaudioaufnahme" oeffnen."""
+    from . import winutil   # ueber winutil, damit Tests (und ihre Sperre gegen echtes Oeffnen) greifen
+
+    winutil.request_screen_capture_access()
+    winutil.open_external(SCREEN_CAPTURE_SETTINGS_URL)
 
 
 # --------------------------------------------------------------------------- Prioritaeten

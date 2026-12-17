@@ -203,3 +203,45 @@ def test_fenster_kommt_beim_zeigen_nach_vorne(monkeypatch):
     host._visible = True                       # Start mit sichtbarem Fenster (Ersteinrichtung)
     app_mod.App.on_loaded(host)
     assert calls == ["vorne"]
+
+
+def test_bruecke_zur_oberflaeche_ohne_eval(monkeypatch):
+    """WebKit haelt die CSP der Oberflaeche streng ein (kein eval). Die gepinnte pywebview-Fassung muss sich
+    anpassen lassen - sonst bliebe das Fenster leer (am Mac beobachtet: keine Ersteinrichtung)."""
+    from pathlib import Path
+
+    import webview
+    import webview.util as util
+    from webview.window import Window
+
+    from zeitspur import macwebview
+
+    api_js = (Path(webview.__file__).parent / "js" / "api.js").read_text(encoding="utf-8")
+    safe = macwebview.csp_safe_js(api_js)
+    assert "new Function" not in safe and "eval(" not in safe and "_jsApiCallback(name" in safe
+    with pytest.raises(ValueError):
+        macwebview.csp_safe_js("var x = 1;")
+
+    monkeypatch.setattr(util, "load_js_files", util.load_js_files)
+    monkeypatch.setattr(Window, "evaluate_js", Window.evaluate_js)
+    monkeypatch.setattr(util, "_zeitspur_csp_safe", False, raising=False)
+    assert macwebview.patch_pywebview() is True
+
+    class FakeWindow:
+        ran = []
+
+        def run_js(self, script):
+            self.ran.append(script)
+            return "ok"
+
+    fake = FakeWindow()
+    assert Window.evaluate_js(fake, 'window.pywebview._returnValuesCallbacks["a"]["1"]({value: "1"})') == "ok"
+    assert fake.ran and "eval" not in fake.ran[0]
+
+
+def test_csp_der_oberflaeche_bleibt_streng():
+    from zeitspur.timeline_ui.bridge import build_html
+
+    html = build_html()
+    csp = html.split('http-equiv="Content-Security-Policy" content="', 1)[1].split('"', 1)[0]
+    assert "unsafe-eval" not in csp and "unsafe-inline" not in csp and "script-src 'nonce-" in csp

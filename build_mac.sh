@@ -26,6 +26,18 @@ if [[ -z "${ZEITSPUR_SIGN_IDENTITY:-}" ]] && security find-identity -p codesigni
   export ZEITSPUR_SIGN_IDENTITY="$DEFAULT_IDENTITY"
 fi
 
+echo "== Native Oberfläche (SwiftUI)"
+# Die SwiftUI-Makros gibt es nur mit Xcode (nicht in den Command Line Tools) - deshalb dessen Werkzeuge, ohne die
+# Systemeinstellung (xcode-select) zu ändern. ZEITSPUR_OHNE_NATIV=1 baut ohne (dann zeigt Zeitspur die Webseite).
+if [[ -z "${ZEITSPUR_OHNE_NATIV:-}" ]]; then
+  XCODE_DEV="${ZEITSPUR_XCODE:-/Applications/Xcode.app/Contents/Developer}"
+  [[ -d "$XCODE_DEV" ]] || { echo "Xcode fehlt ($XCODE_DEV) - installieren oder ZEITSPUR_OHNE_NATIV=1 setzen"; exit 1; }
+  DEVELOPER_DIR="$XCODE_DEV" swift build -c release --package-path mac/ZeitspurUI
+else
+  rm -f mac/ZeitspurUI/.build/release/libZeitspurUI.dylib
+  echo "   übersprungen (ZEITSPUR_OHNE_NATIV)"
+fi
+
 echo "== PyInstaller"
 $PY -m PyInstaller --noconfirm --clean zeitspur-mac.spec
 
@@ -42,4 +54,8 @@ codesign -dv "$APP" 2>&1 | grep -E "Identifier|Authority|Signature" || true
 echo "== Prüfung"
 "$APP/Contents/MacOS/Zeitspur" --version
 /usr/libexec/PlistBuddy -c "Print :LSUIElement" "$APP/Contents/Info.plist" | grep -q true
+if [[ -z "${ZEITSPUR_OHNE_NATIV:-}" ]]; then
+  [[ -f "$APP/Contents/Frameworks/libZeitspurUI.dylib" ]] || { echo "Native Oberfläche fehlt im App-Paket"; exit 1; }
+  echo "Native Oberfläche: enthalten"
+fi
 echo "Fertig: $APP"

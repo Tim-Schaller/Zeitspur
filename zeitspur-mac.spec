@@ -22,6 +22,10 @@ VERSION = re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "zeitspur" / "__init
 BUNDLE_ID = "io.github.tim-schaller.Zeitspur"      # wie zeitspur/macautostart.py
 SIGN_IDENTITY = os.environ.get("ZEITSPUR_SIGN_IDENTITY") or None
 
+# Native Oberfläche (SwiftUI, mac/ZeitspurUI - build_mac.sh baut sie vorher). Fehlt sie, zeigt Zeitspur die Webseite.
+NATIVE_UI = ROOT / "mac" / "ZeitspurUI" / ".build" / "release" / "libZeitspurUI.dylib"
+native_binaries = [(str(NATIVE_UI), ".")] if NATIVE_UI.exists() else []
+
 ui_datas = [(str(UI / name), "zeitspur/timeline_ui") for name in ("index.html", "style.css", "app.js")]
 ui_datas += [(str(UI / "vendor" / n), "zeitspur/timeline_ui/vendor") for n in ("leaflet.js", "leaflet.css")]
 mcp_datas = (collect_data_files("mcp") + collect_data_files("mcp_types") + collect_data_files("jsonschema")
@@ -29,7 +33,7 @@ mcp_datas = (collect_data_files("mcp") + collect_data_files("mcp_types") + colle
 mcp_hidden = ["anyio._backends._asyncio", "pydantic_core", "mcp.server.mcpserver"] \
     + collect_submodules("mcp.server") + collect_submodules("mcp_types")
 mac_hidden = ["zeitspur." + m for m in ("macutil", "maccapture", "macocr", "macmenubar", "mackeychain", "macbrowsers",
-                                        "macwebview", "macicons",
+                                        "macwebview", "macicons", "macnative",
                                         "macautostart", "mcp_server", "events_sync", "teams", "updater")] \
     + ["webview.platforms.cocoa", "PyObjCTools.AppHelper", "objc", "Foundation", "AppKit", "Quartz", "Security",
        "Vision", "ScreenCaptureKit", "CoreMedia", "UserNotifications", "WebKit", "pystray._darwin",
@@ -49,7 +53,7 @@ excludes = ["tkinter", "matplotlib", "numpy", "scipy", "pandas", "PyQt5", "PyQt6
 a = Analysis(
     [str(ROOT / "launchers" / "service_entry.py")],
     pathex=[str(ROOT)],
-    binaries=[],
+    binaries=native_binaries,
     datas=ui_datas + mcp_datas + plugin_datas,
     hiddenimports=mac_hidden + mcp_hidden + plugin_hidden,
     hookspath=[],
@@ -84,7 +88,9 @@ app = BUNDLE(
         "CFBundleShortVersionString": VERSION,
         "CFBundleVersion": VERSION,
         "LSUIElement": True,                       # kein Dock-Symbol: Zeitspur lebt in der Menüleiste
-        "LSMinimumSystemVersion": "14.0",          # ScreenCaptureKit-Bildschirmfotos (SCScreenshotManager)
+        # ScreenCaptureKit-Bildschirmfotos (SCScreenshotManager). Die native Oberfläche braucht macOS 26 - davor
+        # lädt sie nicht, und Zeitspur zeigt die Webseite.
+        "LSMinimumSystemVersion": "14.0",
         "LSApplicationCategoryType": "public.app-category.productivity",
         "NSHighResolutionCapable": True,
         "NSSupportsAutomaticGraphicsSwitching": True,   # nie die starke Grafikkarte wecken

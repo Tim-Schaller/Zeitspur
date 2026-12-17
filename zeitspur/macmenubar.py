@@ -125,6 +125,7 @@ class MenuBarIcon:
             self._localize_main_menu()
             NSApplication.sharedApplication().setActivationPolicy_(
                 POLICY_REGULAR if getattr(self.app, "_visible", False) else POLICY_ACCESSORY)
+            log.info("Menüleisten-Symbol angelegt (sichtbar: %s)", bool(self._item.isVisible()))
         except Exception:
             log.exception("Menüleisten-Symbol ließ sich nicht anlegen")
         finally:

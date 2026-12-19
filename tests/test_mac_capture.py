@@ -528,3 +528,62 @@ def test_aufwand_wird_regelmaessig_protokolliert(storage, monkeypatch, caplog):
         cost.after_tick()
     line = [r.getMessage() for r in caplog.records if "Aufnahme-Aufwand" in r.getMessage()]
     assert line and "1 Takte" in line[0] and "2 Vollbilder" in line[0]
+
+
+def test_spiel_vorn_pausiert_die_aufnahme_ganz(storage, monkeypatch):
+    from zeitspur import macgames
+
+    loop, screens, clock = _two_stage(storage, monkeypatch)
+    loop.tick()
+    assert loop.state == CaptureState.RECORDING and len(storage.entries_between(0, 10 ** 15)) == 2
+    spiel = winutil.WindowInfo(9, "Beispielspiel", 90, "Beispielspiel", "/Applications/Beispielspiel.app",
+                               (0, 0, 3440, 1440))
+    monkeypatch.setattr(loop, "current_foreground", lambda: spiel)
+    monkeypatch.setattr(macgames, "is_game", lambda fg: fg is spiel)
+    screens.calls.clear()
+    for _ in range(3):
+        clock["ms"] += 5000
+        screens.colors[1] = (clock["ms"] // 5000 % 255, 0, 0)    # das Spielbild ändert sich in jedem Takt
+        loop.tick()
+    assert screens.calls == []                                   # nicht einmal ein Vorschaubild
+    assert loop.state == CaptureState.GAME and loop.state_detail == "Beispielspiel"
+    assert len(storage.entries_between(0, 10 ** 15)) == 2 and len(loop.ocr.jobs) == 2
+    assert not loop._blocks                                      # offene Blöcke enden mit dem Spielbeginn
+    # zurück in eine gewöhnliche App: die Aufnahme läuft wieder
+    monkeypatch.setattr(macgames, "is_game", lambda fg: False)
+    clock["ms"] += 5000
+    loop.tick()
+    assert loop.state == CaptureState.RECORDING and len(storage.entries_between(0, 10 ** 15)) == 4
+
+
+def test_spielpause_laesst_sich_abschalten(storage, monkeypatch):
+    from zeitspur import macgames
+
+    loop, screens, clock = _two_stage(storage, monkeypatch, cfg=Config(change_threshold=0.01,
+                                                                        pause_while_gaming=False))
+    monkeypatch.setattr(macgames, "is_game", lambda fg: pytest.fail("ausgeschaltet: keine Spielerkennung"))
+    loop.tick()
+    assert loop.state == CaptureState.RECORDING and len(storage.entries_between(0, 10 ** 15)) == 2
+
+
+def test_ohne_zweistufige_aufnahme_keine_spielerkennung(storage, monkeypatch):
+    """Die einstufige Aufnahme (Windows) prüft nie auf Spiele - dort ändert sich nichts."""
+    from zeitspur import macgames
+
+    loop, screens, clock = _two_stage(storage, monkeypatch)
+    monkeypatch.setattr(loop, "TWO_STAGE", False)
+    monkeypatch.setattr(loop, "_capture_all", lambda fg, now_ms: None)
+    monkeypatch.setattr(macgames, "is_game", lambda fg: pytest.fail("Spielerkennung nur am Mac"))
+    loop.tick()
+
+
+def test_spielpause_in_einstellungen_und_menueleiste():
+    from zeitspur.capture import STATE_LABELS
+    from zeitspur.config import ConfigError
+    from zeitspur.timeline_ui.bridge import coerce_config
+
+    assert Config().pause_while_gaming is True
+    assert coerce_config({"pause_while_gaming": "false"}).pause_while_gaming is False
+    with pytest.raises(ConfigError):
+        Config(pause_while_gaming="ja").validate()
+    assert STATE_LABELS[CaptureState.GAME] == "Pausiert, Spiel läuft"

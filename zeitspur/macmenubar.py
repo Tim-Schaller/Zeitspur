@@ -285,7 +285,7 @@ class MenuBarIcon:
 
     def update_state(self, state: CaptureState, detail: str = "") -> None:
         label = STATE_LABELS.get(state, state.value)
-        if detail and state in (CaptureState.EXCLUDED, CaptureState.RECORDING):
+        if detail and state in (CaptureState.EXCLUDED, CaptureState.RECORDING, CaptureState.GAME):
             label = f"{label}: {detail}"
         glyph = macicons.glyph_for(state)
         self._title = f"Zeitspur – {label}"
@@ -352,7 +352,8 @@ class MenuBarIcon:
         except Exception:
             return "Status: unbekannt"
         text = f"Status: {st['label']}"
-        if st.get("detail") and st["state"] in (CaptureState.EXCLUDED.value, CaptureState.RECORDING.value):
+        if st.get("detail") and st["state"] in (CaptureState.EXCLUDED.value, CaptureState.RECORDING.value,
+                                                CaptureState.GAME.value):
             text += f" ({st['detail']})"
         return text
 

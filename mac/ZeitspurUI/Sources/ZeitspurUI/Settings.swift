@@ -72,6 +72,8 @@ enum SettingsCatalog {
             SettingSection(title: "Pausen", fields: [
                 SettingField(key: "idle_pause_minutes", label: "Pause ohne Eingaben nach (Minuten)",
                              help: "Ohne Maus und Tastatur pausiert die Aufnahme von selbst.", kind: .integer(1...240)),
+                SettingField(key: "pause_while_gaming", label: "Beim Spielen pausieren",
+                             help: "Solange ein Spiel die vorderste App ist, nimmt Zeitspur nichts auf.", kind: .bool),
                 SettingField(key: "min_free_disk_gb", label: "Pause unter freiem Speicher (GB)", kind: .number(0...1000, step: 0.5)),
             ]),
         ]),

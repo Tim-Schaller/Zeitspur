@@ -33,7 +33,7 @@ mcp_datas = (collect_data_files("mcp") + collect_data_files("mcp_types") + colle
 mcp_hidden = ["anyio._backends._asyncio", "pydantic_core", "mcp.server.mcpserver"] \
     + collect_submodules("mcp.server") + collect_submodules("mcp_types")
 mac_hidden = ["zeitspur." + m for m in ("macutil", "maccapture", "macocr", "macmenubar", "mackeychain", "macbrowsers",
-                                        "macwebview", "macicons", "macnative",
+                                        "macwebview", "macicons", "macnative", "macgames",
                                         "macautostart", "mcp_server", "events_sync", "teams", "updater")] \
     + ["webview.platforms.cocoa", "PyObjCTools.AppHelper", "objc", "Foundation", "AppKit", "Quartz", "Security",
        "Vision", "ScreenCaptureKit", "CoreMedia", "UserNotifications", "WebKit", "pystray._darwin",

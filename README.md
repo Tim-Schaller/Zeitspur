@@ -247,6 +247,7 @@ mit Ausnahme der gekennzeichneten Werte; manuelle Änderungen an der Datei greif
 | `ocr_queue_max` | `20` | maximale Anzahl wartender OCR-Jobs im Speicher; Überschuss wird später nachgeholt |
 | `ocr_throttle` | `2` | nach jedem OCR-Job so viele Male dessen Dauer pausieren; begrenzt die Dauerlast auf etwa ein Drittel eines Kerns (`0` = ungedrosselt; Neustart nötig) |
 | `ocr_pause_on_battery` | `true` | im Akkubetrieb keine Texterkennung; sie wird nachgeholt, sobald das Netzteil wieder dran ist (Neustart nötig) |
+| `pause_while_gaming` | `true` | nur Mac: keine Aufnahme, solange ein Spiel die vorderste App ist (siehe [macOS](#macos)) |
 | `max_db_size_gb` | `20` | Größendeckel; darüber werden die ältesten Tage zuerst gelöscht |
 | `min_free_disk_gb` | `2` | unterhalb dieses freien Speichers pausiert die Aufnahme |
 | `backup_count` | `2` | so viele tägliche, verschlüsselte Sicherungen der Datenbank werden aufbewahrt (`0` = aus, siehe [Datenschutz und Sicherheit](#datenschutz-und-sicherheit)) |
@@ -1125,6 +1126,13 @@ Nur wenn sich etwas geändert hat, wird der Bildschirm in Speichergröße aufgen
 der Größe, die die Datenbank braucht, statt in voller Retina-Auflösung. Im Akkubetrieb halbiert sich der Takt,
 die Texterkennung wartet aufs Netzteil (und holt dann aus der Datenbank nach), ebenso Sicherung und Aufräumen. Das
 Symbol in der Menüleiste ist ein ruhiges Standbild; Statuszeilen werden erst beim Öffnen des Menüs gelesen.
+
+Ist ein Spiel die vorderste App, pausiert die Aufnahme ganz (`pause_while_gaming`): Dort ändert sich das Bild in
+jedem Takt, Zeitspur würde sonst alle paar Sekunden ein Vollbild speichern und erkennen. Als Spiel gilt, was sich
+im App-Paket selbst als Spiel einordnet (wie für den Game Mode von macOS), was aus einer Steam-Bibliothek kommt,
+was ein solches Programm gestartet hat (Minecraft Java über seinen Launcher) und Minecraft Java selbst. Die
+Menüleiste zeigt dann „Pausiert, Spiel läuft“; wer neben dem Spiel in einer anderen App arbeitet, wird wie immer
+aufgenommen.
 
 ### Plugins am Mac
 

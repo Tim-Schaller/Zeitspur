@@ -45,7 +45,7 @@ def _isolated_keychain(monkeypatch, tmp_path):
     was ohne Freigabe passiert, prüfen eigene Tests."""
     if sys.platform != "darwin":
         return None
-    from zeitspur import macbrowsers, maccapture, mackeychain, macutil, plugins, winutil
+    from zeitspur import macbrowsers, maccapture, macgames, mackeychain, macutil, plugins, winutil
     from zeitspur.capture import CaptureLoop
 
     # Eigenes Home je Test: Pfade unter ~/Library (Claude-Desktop-Konfiguration, LaunchAgents, Protokolle)
@@ -70,6 +70,11 @@ def _isolated_keychain(monkeypatch, tmp_path):
     # Kein Test fragt einen echten Browser (das löste die Rückfrage "... möchte Edge steuern" aus)
     monkeypatch.setattr(macbrowsers, "_osascript", lambda script: (False, "in Tests gesperrt"))
     monkeypatch.setattr(macutil, "_detector", None)
+    # Spielerkennung: frische Zwischenspeicher, und kein Test liest den echten Prozessbaum des Testrechners
+    monkeypatch.setattr(macgames, "_verdicts", {})
+    monkeypatch.setattr(macgames, "_categories", {})
+    monkeypatch.setattr(macgames, "_parent_pid", lambda pid: None)
+    monkeypatch.setattr(macgames, "_process_path", lambda pid: None)
     return store
 
 

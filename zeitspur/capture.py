@@ -44,6 +44,7 @@ class CaptureState(str, enum.Enum):
     LOCKED = "locked"
     IDLE = "idle"
     EXCLUDED = "excluded"
+    GAME = "game"           # nur Mac: ein Spiel ist vorn (macgames, Einstellung pause_while_gaming)
     NO_DISK = "no_disk"
     ERROR = "error"
     STOPPED = "stopped"
@@ -56,6 +57,7 @@ STATE_LABELS = {
     CaptureState.LOCKED: "Bildschirm gesperrt",
     CaptureState.IDLE: "Inaktiv (keine Eingaben)",
     CaptureState.EXCLUDED: "Ausgeschlossene App aktiv",
+    CaptureState.GAME: "Pausiert, Spiel läuft",
     CaptureState.NO_DISK: "Zu wenig Speicherplatz",
     CaptureState.ERROR: "Fehler bei der Aufnahme",
     CaptureState.STOPPED: "Beendet",
@@ -322,6 +324,13 @@ class CaptureLoop(threading.Thread):
             return
         # Auch wenn ein ausgeschlossenes Fenster vorn ist, laeuft die Aufnahme weiter - das Fenster wird geschwaerzt.
         fg = self.current_foreground()
+        if self.TWO_STAGE and self.cfg.pause_while_gaming:
+            # Mac: Ist ein Spiel vorn, wird gar nicht aufgenommen - kein Bildschirmfoto, kein Vollbild, keine OCR
+            from . import macgames
+
+            if macgames.is_game(fg):
+                self._suspend(CaptureState.GAME, fg.process_name)
+                return
         self._capture_all(fg, now_ms)
         self._maybe_flush()
 

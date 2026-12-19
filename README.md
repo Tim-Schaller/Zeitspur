@@ -248,6 +248,7 @@ mit Ausnahme der gekennzeichneten Werte; manuelle Änderungen an der Datei greif
 | `ocr_throttle` | `2` | nach jedem OCR-Job so viele Male dessen Dauer pausieren; begrenzt die Dauerlast auf etwa ein Drittel eines Kerns (`0` = ungedrosselt; Neustart nötig) |
 | `ocr_pause_on_battery` | `true` | im Akkubetrieb keine Texterkennung; sie wird nachgeholt, sobald das Netzteil wieder dran ist (Neustart nötig) |
 | `pause_while_gaming` | `true` | nur Mac: keine Aufnahme, solange ein Spiel die vorderste App ist (siehe [macOS](#macos)) |
+| `record_only_in_focus` | `false` | nur Mac: nur aufnehmen, solange ein Fokus an ist, dessen Zeitspur-Filter die Aufnahme erlaubt (siehe [Fokus](#fokus)) |
 | `max_db_size_gb` | `20` | Größendeckel; darüber werden die ältesten Tage zuerst gelöscht |
 | `min_free_disk_gb` | `2` | unterhalb dieses freien Speichers pausiert die Aufnahme |
 | `backup_count` | `2` | so viele tägliche, verschlüsselte Sicherungen der Datenbank werden aufbewahrt (`0` = aus, siehe [Datenschutz und Sicherheit](#datenschutz-und-sicherheit)) |
@@ -1102,6 +1103,12 @@ Apple-Entwicklerkonto braucht es erst für die Weitergabe an andere:
    `ZEITSPUR_SIGN_IDENTITY="<Name>" ./build_mac.sh`. Fragt macOS bei der Signatur nach dem Schlüsselbund,
    „Immer erlauben“ wählen.
 
+Liegt im Schlüsselbund ein Zertifikat „Apple Development“ (Apple-Entwicklerkonto, auch das kostenlose „Personal
+Team“ in Xcode), nimmt `./build_mac.sh` dieses zuerst. Nur damit wirkt der [Fokusfilter](#fokus): Ad hoc oder
+selbst signiert liefert macOS ihm keine Werte. Wer von einem anderen Zertifikat umsteigt, gibt die
+Bildschirmaufnahme einmal neu frei und bestätigt einmal den Schlüsselbund-Zugriff, weil macOS darin ein neues
+Programm sieht.
+
 Mit dem eigenen Zertifikat bleibt die Freigabe für Bildschirmaufnahmen über Neubauten erhalten. Den
 Schlüsselbund-Eintrag „Zeitspur“ bindet macOS bei Zertifikaten ohne Apple-Team-ID zusätzlich an den einzelnen Build:
 Nach jeder geänderten Fassung fragt macOS deshalb einmal nach dem Anmeldepasswort – „Immer erlauben“ wählen. Ganz
@@ -1133,6 +1140,27 @@ im App-Paket selbst als Spiel einordnet (wie für den Game Mode von macOS), was 
 was ein solches Programm gestartet hat (Minecraft Java über seinen Launcher) und Minecraft Java selbst. Die
 Menüleiste zeigt dann „Pausiert, Spiel läuft“; wer neben dem Spiel in einer anderen App arbeitet, wird wie immer
 aufgenommen.
+
+### Fokus
+
+Zeitspur bringt einen Fokusfilter mit. Damit pausiert die Aufnahme, solange ein bestimmter Fokus an ist,
+oder sie läuft nur in bestimmten Fokussen:
+
+1. **Systemeinstellungen → Fokus**, den Fokus wählen (etwa „Privat“) → **Fokusfilter → Filter hinzufügen …** →
+   unter den App-Filtern **Zeitspur**.
+2. Bei „Aufnahme“ **Pausieren** wählen: Solange der Fokus an ist, nimmt Zeitspur nichts auf. Die Menüleiste
+   zeigt „Pausiert durch Fokus“.
+3. Andersherum: Für die Fokusse, in denen aufgenommen werden soll, **Erlauben** wählen und in Zeitspur
+   **Einstellungen → Aufnahme → Nur in einem Fokus aufnehmen** einschalten (`record_only_in_focus`). Dann ruht die
+   Aufnahme, solange kein solcher Fokus an ist.
+
+macOS startet den Filter bei jedem Fokuswechsel für einige Millisekunden; er hinterlegt den Stand, und Zeitspur
+liest ihn in seinem gewohnten Takt mit. Es läuft dafür nichts zusätzlich mit, und Zeitspur fragt nichts ab.
+Wechselt der Fokus, während Zeitspur nicht läuft, gilt bis zum nächsten Wechsel der zuletzt bekannte Stand.
+Den Fokus einmal aus- und wieder einschalten gleicht das ab.
+
+Der Filter braucht eine Signatur mit Team-ID (siehe [Bauen und signieren](#bauen-und-signieren)); sonst kommt
+die Auswahl nicht bei ihm an.
 
 ### Plugins am Mac
 

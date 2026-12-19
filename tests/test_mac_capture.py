@@ -587,3 +587,80 @@ def test_spielpause_in_einstellungen_und_menueleiste():
     with pytest.raises(ConfigError):
         Config(pause_while_gaming="ja").validate()
     assert STATE_LABELS[CaptureState.GAME] == "Pausiert, Spiel läuft"
+
+
+def test_fokus_pausiert_die_aufnahme(storage, monkeypatch, focus_notify, data_dir):
+    from zeitspur import macfocus
+
+    loop, screens, clock = _two_stage(storage, monkeypatch)
+    loop.tick()
+    assert loop.state == CaptureState.RECORDING and len(storage.entries_between(0, 10 ** 15)) == 2
+    focus_notify.set_state(macfocus.PAUSE)
+    screens.calls.clear()
+    clock["ms"] += 5000
+    screens.colors[1] = (200, 0, 0)
+    loop.tick()
+    assert screens.calls == []                                   # nicht einmal ein Vorschaubild
+    assert loop.state == CaptureState.FOCUS and loop.state_detail == macfocus.REASON_PAUSE
+    assert not loop._blocks
+    assert (data_dir / macfocus.STATE_FILE).read_text(encoding="ascii").strip() == "2"
+    # Fokus aus: die Aufnahme läuft wieder
+    focus_notify.set_state(macfocus.FREE)
+    clock["ms"] += 5000
+    loop.tick()
+    assert loop.state == CaptureState.RECORDING and len(storage.entries_between(0, 10 ** 15)) == 4
+
+
+def test_nur_in_einem_fokus_aufnehmen(storage, monkeypatch, focus_notify):
+    from zeitspur import macfocus
+
+    loop, screens, clock = _two_stage(storage, monkeypatch, cfg=Config(change_threshold=0.01,
+                                                                        record_only_in_focus=True))
+    loop.tick()                                                  # noch kein Fokus bekannt: keine Aufnahme
+    assert screens.calls == [] and loop.state == CaptureState.FOCUS
+    assert loop.state_detail == macfocus.REASON_NOT_ALLOWED
+    focus_notify.set_state(macfocus.RECORD)
+    clock["ms"] += 5000
+    loop.tick()
+    assert loop.state == CaptureState.RECORDING and len(storage.entries_between(0, 10 ** 15)) == 2
+    focus_notify.set_state(macfocus.FREE)
+    clock["ms"] += 5000
+    loop.tick()
+    assert loop.state == CaptureState.FOCUS and not loop._blocks
+
+
+def test_fokuswechsel_in_der_pause_geht_nicht_verloren(storage, monkeypatch, focus_notify):
+    from zeitspur import macfocus
+
+    loop, screens, clock = _two_stage(storage, monkeypatch)
+    loop.set_paused(True)
+    loop.tick()
+    focus_notify.set_state(macfocus.PAUSE)
+    loop.tick()                                                  # von Hand pausiert: der Fokus wird trotzdem gelesen
+    assert loop.state == CaptureState.PAUSED and loop._focus.state == macfocus.PAUSE
+    loop.set_paused(False)
+    loop.tick()
+    assert loop.state == CaptureState.FOCUS and screens.calls == []
+
+
+def test_ohne_zweistufige_aufnahme_kein_fokusabo(storage, monkeypatch, focus_notify):
+    """Die einstufige Aufnahme (Windows) fragt nie nach dem Fokus."""
+    loop, screens, clock = _two_stage(storage, monkeypatch)
+    monkeypatch.setattr(loop, "TWO_STAGE", False)
+    monkeypatch.setattr(loop, "_capture_all", lambda fg, now_ms: None)
+    loop.tick()
+    assert focus_notify.names == [] and loop._focus is None
+
+
+def test_fokus_in_einstellungen_menueleiste_und_symbol():
+    from zeitspur import macicons
+    from zeitspur.capture import STATE_LABELS
+    from zeitspur.config import ConfigError
+    from zeitspur.timeline_ui.bridge import coerce_config
+
+    assert Config().record_only_in_focus is False
+    assert coerce_config({"record_only_in_focus": "true"}).record_only_in_focus is True
+    with pytest.raises(ConfigError):
+        Config(record_only_in_focus="ja").validate()
+    assert STATE_LABELS[CaptureState.FOCUS] == "Pausiert durch Fokus"
+    assert macicons.glyph_for(CaptureState.FOCUS) == "paused"

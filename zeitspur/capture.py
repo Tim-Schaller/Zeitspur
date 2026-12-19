@@ -22,7 +22,7 @@ from typing import Callable, Protocol
 from PIL import Image, ImageChops, ImageDraw
 
 from . import timeutil, winutil
-from .config import Config
+from .config import Config, data_dir
 from .storage import Storage
 
 log = logging.getLogger(__name__)
@@ -45,6 +45,7 @@ class CaptureState(str, enum.Enum):
     IDLE = "idle"
     EXCLUDED = "excluded"
     GAME = "game"           # nur Mac: ein Spiel ist vorn (macgames, Einstellung pause_while_gaming)
+    FOCUS = "focus"         # nur Mac: ein Fokus hält die Aufnahme an (Fokusfilter, macfocus)
     NO_DISK = "no_disk"
     ERROR = "error"
     STOPPED = "stopped"
@@ -58,6 +59,7 @@ STATE_LABELS = {
     CaptureState.IDLE: "Inaktiv (keine Eingaben)",
     CaptureState.EXCLUDED: "Ausgeschlossene App aktiv",
     CaptureState.GAME: "Pausiert, Spiel läuft",
+    CaptureState.FOCUS: "Pausiert durch Fokus",
     CaptureState.NO_DISK: "Zu wenig Speicherplatz",
     CaptureState.ERROR: "Fehler bei der Aufnahme",
     CaptureState.STOPPED: "Beendet",
@@ -233,6 +235,7 @@ class CaptureLoop(threading.Thread):
         self._title_patterns = cfg.title_patterns()
         self._lock = threading.Lock()
         self._reset_requested = threading.Event()
+        self._focus = None      # Mac: macfocus.FocusWatcher, beim ersten Takt angelegt
 
     # ---- Steuerung -------------------------------------------------------
     def set_paused(self, paused: bool) -> None:
@@ -289,6 +292,8 @@ class CaptureLoop(threading.Thread):
         self.flush_extends()
         self._close_blocks()
         self._close_screens()
+        if self._focus is not None:
+            self._focus.close()
         self._set_state(CaptureState.STOPPED)
 
     def _close_screens(self) -> None:
@@ -304,6 +309,8 @@ class CaptureLoop(threading.Thread):
         if self._reset_requested.is_set():
             self._reset_requested.clear()
             self._close_blocks()
+        # Mac: den Fokusstand in jedem Takt abholen, auch in Pausen - so geht kein Wechsel verloren
+        focus_reason = self._focus_pause_reason() if self.TWO_STAGE else ""
         if self.paused:
             self._suspend(CaptureState.PAUSED)
             return
@@ -322,6 +329,9 @@ class CaptureLoop(threading.Thread):
         if winutil.free_disk_bytes(self.storage.db_path) < self.cfg.min_free_disk_gb * 1024 ** 3:
             self._suspend(CaptureState.NO_DISK, "Aufnahme pausiert, bis wieder Speicherplatz frei ist")
             return
+        if focus_reason:
+            self._suspend(CaptureState.FOCUS, focus_reason)
+            return
         # Auch wenn ein ausgeschlossenes Fenster vorn ist, laeuft die Aufnahme weiter - das Fenster wird geschwaerzt.
         fg = self.current_foreground()
         if self.TWO_STAGE and self.cfg.pause_while_gaming:
@@ -333,6 +343,14 @@ class CaptureLoop(threading.Thread):
                 return
         self._capture_all(fg, now_ms)
         self._maybe_flush()
+
+    def _focus_pause_reason(self) -> str:
+        """Mac: Grund, aus dem ein Fokus die Aufnahme gerade anhält (Fokusfilter, macfocus), sonst ""."""
+        from . import macfocus
+
+        if self._focus is None:
+            self._focus = macfocus.FocusWatcher(data_dir() / macfocus.STATE_FILE)
+        return macfocus.pause_reason(self._focus.poll(), self.cfg.record_only_in_focus)
 
     # ---- Erfassung -------------------------------------------------------
     def _matches_deny(self, name: str, title: str) -> bool:

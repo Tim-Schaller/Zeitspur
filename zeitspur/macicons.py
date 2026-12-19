@@ -20,6 +20,7 @@ STATE_GLYPH = {
     CaptureState.RECORDING: "recording",
     CaptureState.EXCLUDED: "recording",
     CaptureState.PAUSED: "paused",
+    CaptureState.FOCUS: "paused",
     CaptureState.ERROR: "problem",
     CaptureState.NO_DISK: "problem",
 }

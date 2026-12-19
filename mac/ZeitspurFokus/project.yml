@@ -1,0 +1,39 @@
+# Fokusfilter für Zeitspur (App-Intents-Erweiterung). Daraus entsteht mit XcodeGen ZeitspurFokus.xcodeproj:
+#   cd mac/ZeitspurFokus && xcodegen generate
+# build_mac.sh baut die Erweiterung unsigniert, legt sie nach Zeitspur.app/Contents/Extensions und signiert sie
+# dort mit ZeitspurFokus.entitlements.
+name: ZeitspurFokus
+options:
+  developmentLanguage: de
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    SWIFT_VERSION: "6.0"
+    ENABLE_HARDENED_RUNTIME: NO
+    MARKETING_VERSION: "0.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  ZeitspurFokus:
+    type: extensionkit-extension
+    platform: macOS
+    sources: [Sources]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Zeitspur
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        EXAppExtensionAttributes:
+          EXExtensionPointIdentifier: com.apple.appintents-extension
+    entitlements:
+      path: ZeitspurFokus.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.tim-schaller.Zeitspur.Fokusfilter
+        GENERATE_INFOPLIST_FILE: NO

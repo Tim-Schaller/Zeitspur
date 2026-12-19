@@ -75,7 +75,49 @@ def _isolated_keychain(monkeypatch, tmp_path):
     monkeypatch.setattr(macgames, "_categories", {})
     monkeypatch.setattr(macgames, "_parent_pid", lambda pid: None)
     monkeypatch.setattr(macgames, "_process_path", lambda pid: None)
+    # Fokusfilter: kein Test hängt am echten Fokusstand dieses Rechners (focus_notify setzt ihn)
+    from zeitspur import macfocus
+
+    fake = FakeNotify()
+    monkeypatch.setattr(macfocus, "_open", lambda: fake)
     return store
+
+
+class FakeNotify:
+    """Ersatz für libnotify (macfocus._LibNotify): set_state spielt die Fokusfilter-Erweiterung."""
+
+    def __init__(self):
+        self.value = 0
+        self.flag = False
+        self.names: list[str] = []
+        self.closed = 0
+
+    def register(self, name):
+        self.names.append(name)
+        self.flag = True            # wie libnotify: die erste Prüfung meldet immer eine Änderung
+        return len(self.names)
+
+    def changed(self, token):
+        flag, self.flag = self.flag, False
+        return flag
+
+    def state(self, token):
+        return self.value
+
+    def close(self, token):
+        self.closed += 1
+
+    def set_state(self, value):
+        self.value = value
+        self.flag = True
+
+
+@pytest.fixture
+def focus_notify():
+    """Die Attrappe, über die Zeitspur in diesem Test den Fokusstand liest (nur am Mac)."""
+    from zeitspur import macfocus
+
+    return macfocus._open()
 
 
 @pytest.fixture

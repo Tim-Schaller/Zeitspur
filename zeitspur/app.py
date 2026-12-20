@@ -197,6 +197,11 @@ class App:
         in show() hat restore() mitverschluckt und ein minimiertes Fenster blieb unten.
         Mac: mit nativer Oberflaeche erscheint deren Fenster - die Webseite nur mit web=True (Einstellungen).
         """
+        if not web and sys.platform == "win32" and not getattr(self, "first_run", False):
+            from . import winnative
+
+            if winnative.enabled() and winnative.show(self):   # Windows 1.0: native Oberfläche (zuschaltbar)
+                return
         if not web and getattr(self, "native", None) is not None:
             from . import macnative
 
@@ -236,6 +241,10 @@ class App:
             from . import macnative
 
             macnative.hide()
+        if not web_only and sys.platform == "win32":
+            from . import winnative
+
+            winnative.hide()
         if self.window is None:
             return
         if not web_only:
@@ -567,6 +576,10 @@ class App:
                     log.debug("Thread %s laeuft noch (Daemon, endet beim Prozessende)", worker.name)
         if self.updater is not None:
             self.updater.join(timeout=3.0)   # wartet allenfalls auf einen laufenden Download-Block
+        if sys.platform == "win32":
+            from . import winnative
+
+            winnative.shutdown()
         if self.tray is not None:
             self.tray.stop()
         if sys.platform == "darwin":
@@ -926,6 +939,10 @@ class App:
             from . import macnative
 
             macnative.state_changed()
+        if sys.platform == "win32":
+            from . import winnative
+
+            winnative.state_changed()
         if state in (CaptureState.NO_DISK, CaptureState.ERROR):
             now = time.monotonic()
             if now - self._last_notice.get(state.value, 0) > 1800:

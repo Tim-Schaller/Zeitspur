@@ -8,12 +8,83 @@
   <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="48"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
-    <Grid x:Name="TitleBar" Padding="16,0,0,0">
+
+    <!-- Titelleiste: nur Name, der Rest ist Ziehfläche -->
+    <Grid x:Name="TitleBar" Padding="16,0,140,0">
       <TextBlock Text="Zeitspur" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"/>
     </Grid>
-    <TextBlock Grid.Row="1" x:Name="Status" Text="Durchstich: WinUI 3 läuft" Margin="24"
-               Style="{StaticResource TitleTextBlockStyle}"/>
+
+    <!-- Kopfzeile: Tag wechseln, Zustand der Aufnahme -->
+    <Grid Grid.Row="1" Padding="20,0,20,12" ColumnSpacing="8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+        <Button x:Name="PrevDay" Click="OnPrevDay" ToolTipService.ToolTip="Vorheriger Tag" Padding="8,6">
+          <FontIcon Glyph="&#xE76B;" FontSize="14"/>
+        </Button>
+        <Button x:Name="TodayButton" Content="Heute" Click="OnToday"/>
+        <Button x:Name="NextDay" Click="OnNextDay" ToolTipService.ToolTip="Nächster Tag" Padding="8,6">
+          <FontIcon Glyph="&#xE76C;" FontSize="14"/>
+        </Button>
+        <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+          <TextBlock x:Name="DayTitle" Style="{StaticResource SubtitleTextBlockStyle}" Text="…"/>
+          <TextBlock x:Name="DaySummary" Style="{StaticResource CaptionTextBlockStyle}"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </StackPanel>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Border x:Name="StatePill" CornerRadius="12" Padding="12,4"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse x:Name="StateDot" Width="8" Height="8" VerticalAlignment="Center"/>
+            <TextBlock x:Name="StateText" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Border>
+        <Button x:Name="PauseButton" Content="Pause" Click="OnPause"/>
+      </StackPanel>
+    </Grid>
+
+    <!-- Inhalt: Zeitstrahl links, Details rechts -->
+    <Grid Grid.Row="2" Padding="20,0,20,20" ColumnSpacing="16">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="340"/>
+      </Grid.ColumnDefinitions>
+
+      <Border CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+        <Grid x:Name="TimelineHost" SizeChanged="OnTimelineSizeChanged">
+          <Canvas x:Name="Timeline"/>
+          <TextBlock x:Name="EmptyText" Text="Für diesen Tag gibt es keine Aufnahmen."
+                     HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" CornerRadius="8" Padding="16"
+              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+        <ScrollViewer>
+          <StackPanel Spacing="10">
+            <TextBlock x:Name="DetailHint" Text="Einen Block im Zeitstrahl wählen, um das Bildschirmfoto zu sehen."
+                       TextWrapping="WrapWholeWords" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Border x:Name="ThumbFrame" CornerRadius="6" Visibility="Collapsed"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+              <Image x:Name="Thumb" Stretch="Uniform"/>
+            </Border>
+            <TextBlock x:Name="DetailApp" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+            <TextBlock x:Name="DetailTitle" TextWrapping="WrapWholeWords"/>
+            <TextBlock x:Name="DetailTime" Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
   </Grid>
 </Window>

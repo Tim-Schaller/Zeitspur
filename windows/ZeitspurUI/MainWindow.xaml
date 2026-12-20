@@ -137,7 +137,15 @@
               <TextBlock x:Name="DetailTitle" TextWrapping="WrapWholeWords" IsTextSelectionEnabled="True"/>
               <TextBlock x:Name="DetailMeta" Style="{StaticResource CaptionTextBlockStyle}"
                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-              <TextBlock Text="Erkannter Text" Style="{StaticResource CaptionTextBlockStyle}" Margin="0,6,0,0"
+              <StackPanel x:Name="PlaceNaming" Visibility="Collapsed" Spacing="6" Margin="0,6,0,0">
+                <TextBlock Text="Ort benennen" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBox x:Name="PlaceName" Width="220" PlaceholderText="z. B. Büro"/>
+                  <Button x:Name="PlaceNameSave" Content="Benennen" Click="OnNamePlace"/>
+                </StackPanel>
+              </StackPanel>
+              <TextBlock x:Name="DetailTextLabel" Text="Erkannter Text" Style="{StaticResource CaptionTextBlockStyle}" Margin="0,6,0,0"
                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
               <TextBlock x:Name="DetailText" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12"/>
             </StackPanel>

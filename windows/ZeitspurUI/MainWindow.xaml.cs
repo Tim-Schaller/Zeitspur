@@ -213,8 +213,11 @@ public sealed partial class MainWindow : Window
             .OrderBy(g => Array.IndexOf(LaneOrder, g.Key) is var i && i >= 0 ? i : LaneOrder.Length)
             .ToList();
 
+        var strip = day.TryGetProperty("location_strip", out var st) && st.ValueKind == JsonValueKind.Array
+            ? st.EnumerateArray().ToList() : new List<JsonElement>();
+
         double y = Pad;
-        int laneCount = monitors + eventLanes.Count;
+        int laneCount = monitors + eventLanes.Count + (strip.Count > 0 ? 1 : 0);
         double bottom = y + AxisHeight + laneCount * (LaneHeight + LaneGap);
         Timeline.Height = bottom + Pad;
         int step = (to - from) / hour > 12 ? 2 : 1;
@@ -237,6 +240,31 @@ public sealed partial class MainWindow : Window
                 var subject = ev.GetProperty("subject").GetString() ?? "";
                 var block = MakeBlock(X(s), X(Math.Max(e, s + 60_000)), y + 6, LaneHeight - 12, color, subject, Colors.White);
                 ToolTipService.SetToolTip(block, $"{ev.GetProperty("source_label").GetString()}: {subject}\n{ev.GetProperty("start_label").GetString()} – {ev.GetProperty("end_label").GetString()}");
+            }
+            y += LaneHeight + LaneGap;
+        }
+
+        if (strip.Count > 0)
+        {
+            AddLane("Orte", y, width, secondary, laneFill);
+            foreach (var seg in strip)
+            {
+                long s = Math.Max(seg.GetProperty("ts_start").GetInt64(), from), e = Math.Min(seg.GetProperty("ts_end").GetInt64(), to);
+                if (e <= s) continue;
+                var kind = seg.GetProperty("kind").GetString();
+                var color = kind switch
+                {
+                    "stay" => PlaceColor(seg.GetProperty("name").GetString()),
+                    "trip" => Color.FromArgb(255, 0xE8, 0x89, 0x0C),
+                    _ => Color.FromArgb(255, 0xC8, 0xCC, 0xD2),
+                };
+                var x1 = X(s);
+                var block = MakeBlock(x1, X(e), y + 6, LaneHeight - 12, color, SegmentLabel(seg, X(e) - x1),
+                                      kind == "unknown" ? Color.FromArgb(255, 0x44, 0x44, 0x44) : Colors.White);
+                if (seg.GetProperty("fully_inferred").GetBoolean()) block.Opacity = 0.55;   // erschlossen, nicht gemessen
+                ToolTipService.SetToolTip(block, SegmentTooltip(seg));
+                var copy = seg;
+                block.Tapped += (_, _) => ShowPlace(copy, block);
             }
             y += LaneHeight + LaneGap;
         }
@@ -355,6 +383,7 @@ public sealed partial class MainWindow : Window
         DetailText.Text = string.IsNullOrWhiteSpace(text) ? "–" : text.Trim();
         DetailHint.Visibility = Visibility.Collapsed;
         DetailPanel.Visibility = Visibility.Visible;
+        SetDetailMode(place: false);
 
         try
         {
@@ -375,6 +404,143 @@ public sealed partial class MainWindow : Window
         catch (Exception)
         {
             ThumbFrame.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    // ------------------------------------------------------------------ Orte
+    private JsonElement? _place;
+
+    private static readonly Color[] PlaceColors =
+    [
+        Color.FromArgb(255, 0x0F, 0x8A, 0x6A), Color.FromArgb(255, 0x2F, 0x6F, 0xED), Color.FromArgb(255, 0x7B, 0x3F, 0xF2),
+        Color.FromArgb(255, 0xC2, 0x25, 0x5C), Color.FromArgb(255, 0x0B, 0x72, 0x85), Color.FromArgb(255, 0x5C, 0x94, 0x0D),
+        Color.FromArgb(255, 0x9C, 0x36, 0xB5), Color.FromArgb(255, 0x18, 0x64, 0xAB),
+    ];
+
+    /// <summary>Feste Farbe je Ortsname - dieselbe Rechnung wie in der Webseite (placeColor).</summary>
+    private static Color PlaceColor(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return Color.FromArgb(255, 0x7C, 0x87, 0x98);
+        uint h = 0;
+        foreach (var rune in name.ToLowerInvariant().EnumerateRunes()) h = unchecked(h * 31 + (uint)rune.Value);
+        return PlaceColors[h % (uint)PlaceColors.Length];
+    }
+
+    private static readonly Dictionary<string, string> ModeIcons = new()
+    {
+        ["car"] = "🚗", ["bike"] = "🚲", ["walk"] = "🚶", ["train"] = "🚆", ["flight"] = "✈", ["boat"] = "⛴",
+    };
+
+    private static string Str(JsonElement seg, string name) =>
+        seg.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    private static string SegmentLabel(JsonElement seg, double width)
+    {
+        string[] candidates;
+        var dur = FormatDuration(seg.GetProperty("real_end").GetInt64() - seg.GetProperty("real_start").GetInt64());
+        switch (seg.GetProperty("kind").GetString())
+        {
+            case "stay":
+                var span = seg.GetProperty("starts_before").GetBoolean() && seg.GetProperty("ends_after").GetBoolean() ? "ganztags"
+                    : seg.GetProperty("starts_before").GetBoolean() ? $"bis {Str(seg, "end_label")}"
+                    : seg.GetProperty("ends_after").GetBoolean() ? $"ab {Str(seg, "start_label")}"
+                    : $"{Str(seg, "start_label")}–{Str(seg, "end_label")}";
+                candidates = [$"{span} {Str(seg, "label")}", Str(seg, "label")];
+                break;
+            case "trip":
+                var icon = ModeIcons.TryGetValue(Str(seg, "mode"), out var i) ? i + " " : "";
+                var to = Str(seg, "to");
+                candidates = [to.Length > 0 ? $"{icon}{dur} → {to}" : "", $"{icon}{dur}", dur];
+                break;
+            default:
+                candidates = ["Ort unbekannt", "?"];
+                break;
+        }
+        return candidates.FirstOrDefault(c => c.Length > 0 && c.Length * 6.4 + 12 <= width) ?? "";
+    }
+
+    private static string SegmentSpan(JsonElement seg) =>
+        $"{(seg.GetProperty("starts_before").GetBoolean() ? "(Vortag) " : "")}{Str(seg, "start_label")}–{Str(seg, "end_label")}{(seg.GetProperty("ends_after").GetBoolean() ? " (Folgetag)" : "")}";
+
+    private static List<string> SegmentLines(JsonElement seg)
+    {
+        var lines = new List<string>();
+        var kind = seg.GetProperty("kind").GetString();
+        lines.Add($"{SegmentSpan(seg)} · {Str(seg, "duration_label")}");
+        if (Str(seg, "distance_label") is { Length: > 0 } km) lines.Add("Strecke: " + km);
+        var sources = seg.GetProperty("sources").EnumerateArray().Select(x => x.GetString()).ToList();
+        if (sources.Count > 0) lines.Add("Belege: " + string.Join(", ", sources));
+        if (seg.GetProperty("fully_inferred").GetBoolean())
+            lines.Add(kind == "trip" ? "Fahrt nicht aufgezeichnet – erschlossen aus den Orten davor und danach"
+                                     : "Ohne Messung – erschlossen aus den Belegen davor und danach");
+        else if (seg.GetProperty("inferred_ms").GetInt64() > 0)
+            lines.Add($"Davon {Str(seg, "inferred_label")} ohne Messung (erschlossen)");
+        if (seg.TryGetProperty("addresses", out var addr))
+            lines.Add("Laut Dawarich: " + string.Join("; ", addr.EnumerateArray().Select(a => a.GetString())));
+        if (kind == "stay" && Str(seg, "coords_label") is { Length: > 0 } coords) lines.Add("Koordinaten: " + coords);
+        if (Str(seg, "ssid") is { Length: > 0 } ssid) lines.Add("WLAN: " + ssid);
+        return lines;
+    }
+
+    private static string SegmentTitle(JsonElement seg) => seg.GetProperty("kind").GetString() switch
+    {
+        "stay" => Str(seg, "label"),
+        "trip" => (Str(seg, "label") + " " + Str(seg, "route")).Trim(),
+        _ => "Ort unbekannt – keine Standortdaten",
+    };
+
+    private static string SegmentTooltip(JsonElement seg) =>
+        string.Join("\n", new[] { SegmentTitle(seg) }.Concat(SegmentLines(seg)));
+
+    private void ShowPlace(JsonElement seg, Border block)
+    {
+        _entryId = null;
+        _place = seg;
+        if (_selected is not null) _selected.BorderThickness = new Thickness(0);
+        _selected = block;
+        block.BorderBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        block.BorderThickness = new Thickness(2);
+        DetailHint.Visibility = Visibility.Collapsed;
+        DetailPanel.Visibility = Visibility.Visible;
+        SetDetailMode(place: true);
+        DetailApp.Text = SegmentTitle(seg);
+        var lines = SegmentLines(seg);
+        DetailTime.Text = lines[0];
+        DetailTitle.Text = string.Join("\n", lines.Skip(1));
+        DetailMeta.Text = "";
+        // Benennen geht für Aufenthalte mit Koordinaten oder WLAN-Namen
+        bool nameable = seg.GetProperty("kind").GetString() == "stay"
+                        && (seg.TryGetProperty("lat", out _) || Str(seg, "ssid").Length > 0);
+        PlaceNaming.Visibility = nameable ? Visibility.Visible : Visibility.Collapsed;
+        PlaceName.Text = Str(seg, "name");
+    }
+
+    private void SetDetailMode(bool place)
+    {
+        var entryOnly = place ? Visibility.Collapsed : Visibility.Visible;
+        PrevEntry.Visibility = NextEntry.Visibility = entryOnly;
+        DetailTextLabel.Visibility = DetailText.Visibility = entryOnly;
+        if (place) ThumbFrame.Visibility = Visibility.Collapsed;
+        if (!place) PlaceNaming.Visibility = Visibility.Collapsed;
+    }
+
+    private async void OnNamePlace(object sender, RoutedEventArgs e)
+    {
+        if (_place is not { } seg) return;
+        var name = PlaceName.Text.Trim();
+        object? lat = seg.TryGetProperty("lat", out var la) ? la.GetDouble() : null;
+        object? lon = seg.TryGetProperty("lon", out var lo) ? lo.GetDouble() : null;
+        var old = Str(seg, "name");
+        var ssid = Str(seg, "ssid");
+        try
+        {
+            await _backend.Call("name_place", name, lat, lon, old.Length > 0 ? old : null, ssid.Length > 0 ? ssid : null);
+            DetailMeta.Text = $"Benannt als „{name}“.";
+            await LoadDay();
+        }
+        catch (BackendException ex)
+        {
+            DetailMeta.Text = ex.Message;
         }
     }
 

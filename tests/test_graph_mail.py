@@ -124,7 +124,7 @@ def test_abgelaufene_anmeldung_und_fehlende_anmeldung():
         reader.fetch(T, T + 1, sent=True, received=True)
     expired = gm.GraphMail(CLIENT, "organizations", load_refresh=lambda: "alt", save_refresh=lambda t: None,
                            post=lambda *a: {"error": "invalid_grant", "error_description": "AADSTS70008: expired"})
-    with pytest.raises(gm.GraphMailError, match="neu anmelden"):
+    with pytest.raises(gm.GraphMailError, match="melde dich neu an"):
         expired.fetch(T, T + 1, sent=True, received=True)
 
 

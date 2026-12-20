@@ -78,7 +78,7 @@ class MacCalendarPlugin(EventPlugin):
     summary = "Termine aus der Kalender-App: iCloud, Google, Exchange … – ohne Anmeldung in Zeitspur."
     description = ("Termine aus der Kalender-App von macOS als Marker im Zeitstrahl – aus allen Konten, die unter "
                    "Systemeinstellungen › Internetaccounts eingerichtet sind (iCloud, Google, Microsoft Exchange, "
-                   "CalDAV …). Serientermine sind schon aufgelöst. Einladungen, die Sie abgelehnt haben, und "
+                   "CalDAV …). Serientermine sind schon aufgelöst. Einladungen, die du abgelehnt hast, und "
                    "Geburtstage erscheinen nicht. Das neue Outlook für Mac teilt seine Termine nicht mit macOS – "
                    "dafür das Exchange-Konto auch in den Internetaccounts anlegen oder „Kalender per ICS-Link“ nutzen.")
     category = "Kalender & Mail"
@@ -86,8 +86,8 @@ class MacCalendarPlugin(EventPlugin):
     lane = "Termine"
     label = "Kalender"
     color = "#1971c2"
-    records = "Betreff, Beginn und Ende, Ort, Organisator und Teilnehmer Ihrer Termine (±14 Tage), dazu der Kalender."
-    setup_steps = ("Plugin hinzufügen – macOS fragt einmal, ob Zeitspur auf Ihre Kalender zugreifen darf.",
+    records = "Betreff, Beginn und Ende, Ort, Organisator und Teilnehmer deiner Termine (±14 Tage), dazu der Kalender."
+    setup_steps = ("Plugin hinzufügen – macOS fragt einmal, ob Zeitspur auf deine Kalender zugreifen darf.",
                    "Kalender, die nicht erscheinen sollen (etwa Feiertage), unten unter „Auslassen“ eintragen.")
     setting_fields = (
         Field("ignore_calendars", "Kalender auslassen (Namen, je Zeile)", kind="list", default=[], optional=True,
@@ -249,10 +249,10 @@ class MacWifiPlugin(WifiPlugin):
     """Wie unter Windows (Zeilen, Ortszuordnung), aber mitgeschrieben statt aus einem Protokoll gelesen."""
     summary = "Mit welchem WLAN der Mac wann verbunden war – als Ortshinweis ohne GPS."
     description = ("Schreibt mit, mit welchem Funknetz der Mac wann verbunden ist – ab dem Hinzufügen, solange "
-                   "Zeitspur läuft (macOS führt darüber kein lesbares Protokoll). Ordnen Sie Netznamen Orte zu "
+                   "Zeitspur läuft (macOS führt darüber kein lesbares Protokoll). Ordnest du Netznamen Orte zu "
                    "(„Firma-WLAN = Büro“), wird daraus ein Ortshinweis ohne GPS, den auch Claude nutzt. "
                    "Kabelverbindungen erscheinen nicht. macOS gibt den Netznamen nur mit Ortungsfreigabe heraus.")
-    setup_steps = ("Plugin hinzufügen – macOS fragt einmal, ob Zeitspur Ihren Standort verwenden darf (nur so "
+    setup_steps = ("Plugin hinzufügen – macOS fragt einmal, ob Zeitspur deinen Standort verwenden darf (nur so "
                    "bekommt es den Netznamen).",
                    "Optional unten Orte zuordnen, je Zeile „Netzname = Ort“, z. B. „Firma-WLAN = Büro“.")
     observes = True
@@ -301,7 +301,7 @@ class MacLocationPlugin(WindowsLocationPlugin):
                    "Auto weiß es naturgemäß nichts – Fahrten kennt nur Dawarich.")
     privacy = ("Bewegungsdaten sind besonders schutzwürdig – sie bleiben verschlüsselt auf diesem Mac. macOS selbst "
                "bestimmt den Standort über den Ortungsdienst von Apple (anhand der WLAN-Netze in der Umgebung).")
-    setup_steps = ("Plugin hinzufügen – macOS fragt einmal, ob Zeitspur Ihren Standort verwenden darf.",
+    setup_steps = ("Plugin hinzufügen – macOS fragt einmal, ob Zeitspur deinen Standort verwenden darf.",
                    "Später ändern: Systemeinstellungen › Datenschutz & Sicherheit › Ortungsdienste › Zeitspur.")
     mac = True
 
@@ -368,7 +368,7 @@ class MacMailPlugin(EventPlugin):
     id = "mac_mail"
     name = "Apple Mail"
     summary = "Gesendete und empfangene Mails aus Apple Mail: Betreff, Absender, Zeit – kein Inhalt."
-    description = ("Zeigt, wann Sie welche Mails geschrieben und bekommen haben – aus Apple Mail, für alle dort "
+    description = ("Zeigt, wann du welche Mails geschrieben und bekommen hast – aus Apple Mail, für alle dort "
                    "eingerichteten Konten (iCloud, Google, Exchange, IMAP …). Gespeichert werden Betreff, Absender "
                    "bzw. Empfänger und Uhrzeit aus dem Posteingang und den gesendeten Mails, nie der Mailtext oder "
                    "Anhänge. macOS gibt die Mails nur mit Festplattenvollzugriff für Zeitspur frei.")
@@ -378,7 +378,7 @@ class MacMailPlugin(EventPlugin):
     label = "Mail"
     color = "#4c6ef5"
     records = "Betreff, Absender bzw. Empfänger und Zeitpunkt von Mails aus dem Posteingang und den gesendeten Mails."
-    privacy = "Betreffzeilen und Namen Ihrer Korrespondenz landen (verschlüsselt) in der Datenbank – keine Mailtexte."
+    privacy = "Betreffzeilen und Namen deiner Korrespondenz landen (verschlüsselt) in der Datenbank – keine Mailtexte."
     setup_steps = ("Systemeinstellungen › Datenschutz & Sicherheit › Festplattenvollzugriff › Zeitspur einschalten.",
                    "Plugin hinzufügen; unten wählen, ob gesendete, empfangene oder beide Mails erscheinen.")
     setting_fields = (
@@ -430,12 +430,12 @@ class MacOutlookMailPlugin(EventPlugin):
     """Outlook-Mails über Microsoft 365 (graph_mail): eigene Anmeldung im Browser, nur Mail.ReadBasic."""
     id = "outlook_mail"
     name = "Outlook-Mails (Microsoft 365)"
-    summary = "Gesendete und empfangene Mails Ihres Microsoft-365-Postfachs – Betreff, Absender, Zeit, kein Inhalt."
-    description = ("Zeigt, wann Sie welche Mails geschrieben und bekommen haben – direkt aus Ihrem Postfach bei "
-                   "Microsoft 365, unabhängig von der Outlook-App. Sie melden sich einmal im Browser an; Zeitspur "
+    summary = "Gesendete und empfangene Mails deines Microsoft-365-Postfachs – Betreff, Absender, Zeit, kein Inhalt."
+    description = ("Zeigt, wann du welche Mails geschrieben und bekommen hast – direkt aus deinem Postfach bei "
+                   "Microsoft 365, unabhängig von der Outlook-App. Du meldest dich einmal im Browser an; Zeitspur "
                    "bekommt nur die Berechtigung „Mail.ReadBasic“: Betreff, Absender bzw. Empfänger und Uhrzeit aus "
-                   "Posteingang und Gesendete Elemente, nie Mailtext oder Anhänge, und nur Ihr eigenes Postfach. "
-                   "Admin-Rechte braucht es nicht, solange Ihre Organisation das Zustimmen durch Nutzer erlaubt.")
+                   "Posteingang und Gesendete Elemente, nie Mailtext oder Anhänge, und nur dein eigenes Postfach. "
+                   "Admin-Rechte braucht es nicht, solange deine Organisation das Zustimmen durch Nutzer erlaubt.")
     category = "Kalender & Mail"
     icon = "✉️"
     lane = "Mails"
@@ -444,7 +444,7 @@ class MacOutlookMailPlugin(EventPlugin):
     network = "online"
     account = "app"
     records = "Betreff, Absender bzw. Empfänger und Zeitpunkt von Mails aus „Gesendete Elemente“ und dem Posteingang."
-    privacy = ("Betreffzeilen und Namen Ihrer Korrespondenz landen (verschlüsselt) in der Datenbank – keine Mailtexte. "
+    privacy = ("Betreffzeilen und Namen deiner Korrespondenz landen (verschlüsselt) in der Datenbank – keine Mailtexte. "
                "Gespeichert wird nur das Anmelde-Token, verschlüsselt mit dem Schlüssel im Schlüsselbund.")
     setup_steps = (
         "Einmalig eine App registrieren: entra.microsoft.com › App-Registrierungen › Neue Registrierung, Name "
@@ -531,10 +531,10 @@ class MacOutlookMailPlugin(EventPlugin):
         if not s.get("client_id"):
             return "Nicht bereit: Anwendungs-ID (Client-ID) eintragen und sichern."
         if self._login is not None and self._login.state == "läuft":
-            return "Die Anmeldung im Browser läuft noch – bitte dort abschließen."
+            return "Die Anmeldung im Browser läuft noch – schließ sie dort ab."
         if not self.has_credentials():
             self._login = Login(*self._ids(cfg), on_token=self._save_token).start()
-            return ("Der Browser ist geöffnet: bitte bei Microsoft anmelden und zustimmen. Danach erscheinen die "
+            return ("Der Browser ist geöffnet: Melde dich bei Microsoft an und stimme zu. Danach erscheinen die "
                     "Mails beim nächsten Abgleich (spätestens in einer Viertelstunde).")
         try:
             now = timeutil.now_ms()

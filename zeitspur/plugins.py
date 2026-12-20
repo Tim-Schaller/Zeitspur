@@ -306,7 +306,7 @@ class OutlookPlugin(EventPlugin):
     lane = "Termine"
     label = "Outlook"
     color = "#3a6ea5"
-    records = "Betreff, Beginn und Ende, Ort, Organisator und Teilnehmer Ihrer Termine (±14 Tage)."
+    records = "Betreff, Beginn und Ende, Ort, Organisator und Teilnehmer deiner Termine (±14 Tage)."
     setup_steps = ("Das klassische Outlook muss installiert und eingerichtet sein.",
                    "Plugin hinzufügen – fertig. Die Termine erscheinen beim nächsten Abgleich, während Outlook "
                    "geöffnet ist.")
@@ -395,7 +395,7 @@ class OutlookMailPlugin(EventPlugin):
     id = "outlook_mail"
     name = "Outlook-Mails"
     summary = "Gesendete und empfangene Mails: Betreff, Absender, Zeit – kein Inhalt."
-    description = ("Zeigt, wann Sie welche Mails geschrieben und bekommen haben – aus dem klassischen Outlook, "
+    description = ("Zeigt, wann du welche Mails geschrieben und bekommen hast – aus dem klassischen Outlook, "
                    "ohne Anmeldung, solange es geöffnet ist. Gespeichert werden Betreff, Absender bzw. Empfänger "
                    "und Uhrzeit, nie der Mailtext oder Anhänge.")
     category = "Kalender & Mail"
@@ -404,7 +404,7 @@ class OutlookMailPlugin(EventPlugin):
     label = "Mail"
     color = "#5c7cfa"
     records = "Betreff, Absender bzw. Empfänger und Zeitpunkt von Mails aus „Gesendete Elemente“ und dem Posteingang."
-    privacy = "Betreffzeilen und Namen Ihrer Korrespondenz landen (verschlüsselt) in der Datenbank – keine Mailtexte."
+    privacy = "Betreffzeilen und Namen deiner Korrespondenz landen (verschlüsselt) in der Datenbank – keine Mailtexte."
     setup_steps = ("Das klassische Outlook muss installiert und eingerichtet sein.",
                    "Plugin hinzufügen; unten wählen, ob gesendete, empfangene oder beide Mails erscheinen.")
     setting_fields = (
@@ -446,8 +446,8 @@ class OutlookMailPlugin(EventPlugin):
 class TeamsPlugin(EventPlugin):
     id = "teams"
     name = "Microsoft Teams"
-    summary = "Ihre Teams-Anrufe mit Gesprächspartner – über Microsoft Graph (Admin-Freigabe nötig)."
-    description = ("Ihre eigenen Teams-Anrufe (ein- und ausgehend) über Microsoft Graph, mit Gesprächspartner "
+    summary = "Deine Teams-Anrufe mit Gesprächspartner – über Microsoft Graph (Admin-Freigabe nötig)."
+    description = ("Deine eigenen Teams-Anrufe (ein- und ausgehend) über Microsoft Graph, mit Gesprächspartner "
                    "und Dauer. Braucht eine App-Registrierung in Entra ID mit der Berechtigung "
                    "CallRecords.Read.All und Admin-Zustimmung (siehe README). Ohne Admin: „Teams-Gespräche (lokal)“.")
     category = "Gespräche & Meetings"
@@ -457,21 +457,21 @@ class TeamsPlugin(EventPlugin):
     color = "#5b5fc7"
     network = "online"
     account = "app"
-    records = "Beginn, Ende, Richtung und Gesprächspartner Ihrer Teams-Anrufe."
+    records = "Beginn, Ende, Richtung und Gesprächspartner deiner Teams-Anrufe."
     setup_steps = ("Entra-Portal: App registrieren, Anwendungsberechtigung CallRecords.Read.All hinzufügen und "
                    "Administrator-Zustimmung erteilen.",
                    "Unter „Zertifikate & Geheimnisse“ ein Client-Secret anlegen.",
-                   "Tenant-Id, Client-Id und Secret hier eintragen, dazu Ihre Objekt-Id (Entra → Benutzer → Profil).")
+                   "Tenant-Id, Client-Id und Secret hier eintragen, dazu deine Objekt-Id (Entra → Benutzer → Profil).")
     credential_fields = (
         Field("tenant_id", "Tenant-Id (Verzeichnis)", placeholder="z. B. contoso.onmicrosoft.com oder GUID"),
         Field("client_id", "Client-Id (Anwendung)", placeholder="GUID der App-Registrierung"),
         Field("client_secret", "Client-Secret", kind="secret"),
     )
     setting_fields = (
-        Field("teams_user_id", "Ihre Azure-AD-Objekt-Id", optional=True,
-              help="Entra-Portal → Benutzer → Ihr Profil → Objekt-Id. Nötig, damit nur Ihre Anrufe "
+        Field("teams_user_id", "Deine Azure-AD-Objekt-Id", optional=True,
+              help="Entra-Portal → Benutzer → dein Profil → Objekt-Id. Nötig, damit nur deine Anrufe "
                    "erscheinen und nicht die der ganzen Firma."),
-        Field("teams_user_names", "Ihre Anzeigenamen (je Zeile, Rückfall)", kind="list", optional=True,
+        Field("teams_user_names", "Deine Anzeigenamen (je Zeile, Rückfall)", kind="list", optional=True,
               help="Optional, falls keine Objekt-Id: z. B. 'Mustermann, Max' und 'Max Mustermann'."),
     )
     legacy_settings = True
@@ -751,19 +751,19 @@ class BrowserHistoryPlugin(EventPlugin):
 class GitPlugin(EventPlugin):
     id = "git"
     name = "Git-Commits"
-    summary = "Ihre Commits aus lokalen Repositories – ohne Netz und ohne Konto."
-    description = ("Zeigt Ihre eigenen Commits aus den Git-Repositories in den gewählten Ordnern (Unterordner "
+    summary = "Deine Commits aus lokalen Repositories – ohne Netz und ohne Konto."
+    description = ("Zeigt deine eigenen Commits aus den Git-Repositories in den gewählten Ordnern (Unterordner "
                    "werden bis zu drei Ebenen tief durchsucht). Eigene Commits erkennt das Plugin an Name oder "
-                   "E-Mail-Adresse aus Ihrer Git-Konfiguration.")
+                   "E-Mail-Adresse aus deiner Git-Konfiguration.")
     category = "Entwicklung"
     icon = "🌿"
     lane = "Entwicklung"
     label = "Git"
     color = "#f03e3e"
-    records = "Zeitpunkt, Repository und erste Zeile der Commit-Nachricht Ihrer Commits."
+    records = "Zeitpunkt, Repository und erste Zeile der Commit-Nachricht deiner Commits."
     setup_steps = ("Git für Windows muss installiert sein.",
-                   "Ordner mit Ihren Repositories wählen, z. B. C:\\Projekte.",
-                   "Optional: weitere Namen/E-Mail-Adressen eintragen, unter denen Sie committen.")
+                   "Ordner mit deinen Repositories wählen, z. B. C:\\Projekte.",
+                   "Optional: weitere Namen/E-Mail-Adressen eintragen, unter denen du committest.")
     setting_fields = (
         Field("folders", "Ordner mit Repositories (je Zeile)", kind="folders", default=[],
               help="Unterordner werden bis zu drei Ebenen tief nach Repositories durchsucht."),
@@ -795,8 +795,8 @@ class GitPlugin(EventPlugin):
 class GitHubPlugin(EventPlugin):
     id = "github"
     name = "GitHub"
-    summary = "Pushes, Pull Requests, Issues und Reviews Ihres GitHub-Kontos."
-    description = ("Ihre öffentliche GitHub-Aktivität – Pushes, Pull Requests, Issues, Reviews, Kommentare, "
+    summary = "Pushes, Pull Requests, Issues und Reviews deines GitHub-Kontos."
+    description = ("Deine öffentliche GitHub-Aktivität – Pushes, Pull Requests, Issues, Reviews, Kommentare, "
                    "Releases. Mit einem persönlichen Zugriffstoken auch die Aktivität in privaten Repositories. "
                    "GitHub liefert höchstens die letzten 90 Tage bzw. 300 Ereignisse.")
     category = "Entwicklung"
@@ -806,8 +806,8 @@ class GitHubPlugin(EventPlugin):
     color = "#495057"
     network = "online"
     account = "token"
-    records = "Art, Repository, Titel und Zeitpunkt Ihrer GitHub-Ereignisse."
-    setup_steps = ("Ihren GitHub-Benutzernamen eintragen – das reicht für öffentliche Aktivität.",
+    records = "Art, Repository, Titel und Zeitpunkt deiner GitHub-Ereignisse."
+    setup_steps = ("Deinen GitHub-Benutzernamen eintragen – das reicht für öffentliche Aktivität.",
                    "Für private Repositories: GitHub → Settings → Developer settings → Personal access tokens → "
                    "Token mit Leserecht auf die Repositories erzeugen und hier eintragen.")
     credential_fields = (
@@ -871,7 +871,7 @@ class WifiPlugin(EventPlugin):
     name = "WLAN-Netze"
     summary = "Mit welchem WLAN der PC wann verbunden war – als Ortshinweis ohne GPS."
     description = ("Liest aus dem WLAN-Protokoll von Windows, mit welchem Funknetz der PC wann verbunden war – auch "
-                   "rückwirkend. Ordnen Sie Netznamen Orte zu („Firma-WLAN = Büro“), wird daraus ein Ortshinweis "
+                   "rückwirkend. Ordnest du Netznamen Orte zu („Firma-WLAN = Büro“), wird daraus ein Ortshinweis "
                    "ohne GPS, den auch Claude nutzt. Kabelverbindungen erscheinen nicht.")
     category = "PC & Netzwerk"
     icon = "📶"
@@ -906,9 +906,9 @@ class WifiPlugin(EventPlugin):
 class DawarichPlugin(EventPlugin):
     id = "dawarich"
     name = "Standort-Historie (Dawarich)"
-    summary = "GPS vom Handy über Ihre eigene Dawarich-Instanz – Aufenthalte und Fahrten, mit Karte."
-    description = ("Holt die GPS-Punkte Ihres Handys aus Ihrer eigenen Dawarich-Instanz und berechnet daraus "
-                   "selbst, wann Sie wo waren und wann Sie gefahren sind – mit Strecke und Entfernung je Fahrt. "
+    summary = "GPS vom Handy über deine eigene Dawarich-Instanz – Aufenthalte und Fahrten, mit Karte."
+    description = ("Holt die GPS-Punkte deines Handys aus deiner eigenen Dawarich-Instanz und berechnet daraus "
+                   "selbst, wann du wo warst und wann du gefahren bist – mit Strecke und Entfernung je Fahrt. "
                    "Zusammen mit WLAN und Windows-Standort ergibt das die lückenlose Standort-Spur im Zeitstrahl. "
                    "Liefert der Server keine Rohpunkte (/api/v1/points), nutzt Zeitspur Dawarichs eigene "
                    "Aufenthalte und Fahrten. Der Token wird ausschließlich über HTTPS gesendet.")
@@ -923,7 +923,7 @@ class DawarichPlugin(EventPlugin):
                "(Strecke vereinfacht, Entfernung).")
     privacy = "Bewegungsdaten sind besonders schutzwürdig – sie bleiben verschlüsselt auf diesem PC."
     setup_steps = ("In Dawarich unter „Account“ den API-Token kopieren.",
-                   "Basis-Adresse Ihrer Instanz (https://…) und Token hier eintragen.",
+                   "Basis-Adresse deiner Instanz (https://…) und Token hier eintragen.",
                    "Steht ein Proxy vor Dawarich, dort /api/v1/points und /api/v1/visits freigeben "
                    "(/api/v1/tracks nur für den Rückfall).")
     credential_fields = (

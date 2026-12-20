@@ -95,10 +95,10 @@ def _token_error(data: dict) -> str:
     code = str(data.get("error") or "")
     desc = str(data.get("error_description") or "").split("\r\n")[0].split(" Trace ID")[0][:240]
     if "AADSTS65001" in desc or "AADSTS90094" in desc or "consent" in code:
-        return ("Ihre Organisation verlangt für diese Berechtigung die Zustimmung eines Administrators "
+        return ("Deine Organisation verlangt für diese Berechtigung die Zustimmung eines Administrators "
                 "(Mail.ReadBasic).")
     if code == "invalid_grant":
-        return "Die Anmeldung ist abgelaufen oder wurde widerrufen – bitte neu anmelden."
+        return "Die Anmeldung ist abgelaufen oder wurde widerrufen – melde dich neu an."
     return f"Microsoft lehnt ab: {desc or code or 'unbekannter Fehler'}"
 
 
@@ -129,8 +129,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.server.result = {k: query[k] for k in ("code", "error", "error_description") if k in query}
         ok = "code" in query
         page = DONE_PAGE.format(title="Angemeldet" if ok else "Anmeldung fehlgeschlagen",
-                                text="Zeitspur liest jetzt Ihre Outlook-Mails. Sie können dieses Fenster schließen."
-                                if ok else "Bitte in Zeitspur unter Plugins › Outlook-Mails nachsehen.")
+                                text="Zeitspur liest jetzt deine Outlook-Mails. Du kannst dieses Fenster schließen."
+                                if ok else "Schau in Zeitspur unter Plugins › Outlook-Mails nach.")
         body = page.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!-- Karte der Orte eines Tages für die native Windows-Oberfläche (MapWindow). Leaflet kommt mit (kein CDN);
+     aus dem Netz lädt die Seite nur Kartenkacheln, und nur von der eingestellten Kachel-Adresse. Die Daten
+     bekommt sie per PostWebMessage von der Oberfläche, nie aus der URL. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+  html, body, #map { margin: 0; height: 100%; font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+  .place-label { background: rgba(255,255,255,.92); border: 0; border-radius: 6px; padding: 2px 6px;
+                 box-shadow: 0 1px 3px rgba(0,0,0,.2); font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="leaflet.js"></script>
+<script src="map.js"></script>
+</body>
+</html>

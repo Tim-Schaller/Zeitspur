@@ -21,6 +21,12 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Karte: eigene Seite plus die Leaflet-Bibliothek, die auch die Webseite mitliefert -->
+    <Content Include="Map\map.html;Map\map.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\zeitspur\timeline_ui\vendor\leaflet.js;..\..\zeitspur\timeline_ui\vendor\leaflet.css;..\..\zeitspur\timeline_ui\vendor\LICENSE-leaflet.txt"
+             Link="Map\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
   </ItemGroup>

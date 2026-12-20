@@ -178,7 +178,11 @@ die Webseite. Neu unter Windows:
 - **Fokus-Sitzungen:** Auf Wunsch pausiert die Aufnahme während einer Fokus-Sitzung von Windows 11 oder läuft
   nur dann (Einstellungen › Aufnahme › Fokus). Zeitspur liest den Zustand über `FocusSessionManager` und folgt
   dessen Ereignis, statt abzufragen.
-- **Orte-Spur** im Zeitstrahl mit Benennen direkt aus dem Zeitstrahl. Die Karte gibt es vorerst nur in der Webseite.
+- **Orte-Spur** im Zeitstrahl mit Benennen direkt aus dem Zeitstrahl. Ist die Karte eingeschaltet, zeigt
+  „Karte“ die Orte und Fahrten des Tages (mitgeliefertes Leaflet in WebView2; aus dem Netz kommen nur die
+  Kacheln der eingestellten Adresse).
+- **Update-Hinweise, Export und Löschen** wie in der Webseite: Leiste mit „Jetzt aktualisieren“, Tag als
+  Markdown in die Zwischenablage oder als Datei, einzelne Einträge löschen.
 
 **Tray-Symbol**: ein Ring („Zeitachse“) mit Aufnahmepunkt. Die **Farbe zeigt den Zustand** (grün Aufnahme, gelb
 pausiert, grau gesperrt/inaktiv, rot Fehler/kein Speicherplatz), und **während der

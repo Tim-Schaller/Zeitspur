@@ -58,6 +58,8 @@
             <TextBlock x:Name="StateText" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
           </StackPanel>
         </Border>
+        <Button x:Name="MapButton" Click="OnMap" Visibility="Collapsed" Content="Karte"
+                ToolTipService.ToolTip="Orte des Tages auf der Karte"/>
         <DropDownButton x:Name="ExportButton" Content="Exportieren" AutomationProperties.Name="Exportieren">
           <DropDownButton.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">

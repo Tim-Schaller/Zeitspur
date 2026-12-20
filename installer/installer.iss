@@ -79,6 +79,8 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--show"; Description: "Zeitspur 
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\Zeitspur\webview"
+; Kartenfenster der nativen Oberfläche (WebView2-Daten, nur Zwischenspeicher)
+Type: filesandordirs; Name: "{localappdata}\Zeitspur\webview-karte"
 
 [Code]
 const

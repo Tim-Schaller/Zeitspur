@@ -155,6 +155,8 @@ public sealed partial class MainWindow : Window
         try
         {
             var info = await _backend.Call("get_state");
+            _state = info;
+            UpdateMapButton();
             _paused = info.GetProperty("paused").GetBoolean();
             var state = info.GetProperty("capture_state").GetString() ?? "";
             StateText.Text = info.GetProperty("capture_label").GetString() ?? "";
@@ -183,6 +185,34 @@ public sealed partial class MainWindow : Window
     {
         _ = LoadDay();
         _ = RefreshPluginProblems();
+    }
+
+    // ------------------------------------------------------------------ Karte
+    private JsonElement? _state;
+    private MapWindow? _map;
+
+    private bool MapAllowed => _state is { } st && st.TryGetProperty("map_enabled", out var m) && m.ValueKind == JsonValueKind.True;
+
+    private List<JsonElement> Strip => _dayData is { } d && d.TryGetProperty("location_strip", out var st) && st.ValueKind == JsonValueKind.Array
+        ? st.EnumerateArray().ToList() : new List<JsonElement>();
+
+    /// <summary>Die Karte gibt es nur, wenn sie erlaubt ist und der Tag Orte mit Koordinaten hat.</summary>
+    private void UpdateMapButton() =>
+        MapButton.Visibility = MapAllowed && Strip.Any(s => s.TryGetProperty("lat", out _) || s.TryGetProperty("path", out _))
+            ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnMap(object sender, RoutedEventArgs e)
+    {
+        if (_state is not { } st || _dayData is not { } day) return;
+        _map ??= new MapWindow(st.GetProperty("data_dir").GetString()!, st.GetProperty("version").GetString() ?? "");
+        int? selected = null;
+        if (_place is { } place)
+        {
+            var strip = Strip;
+            var index = strip.FindIndex(s => s.GetProperty("ts_start").GetInt64() == place.GetProperty("ts_start").GetInt64());
+            if (index >= 0) selected = index;
+        }
+        _map.ShowDay(st, day, selected);
     }
 
     // ------------------------------------------------------------------ Update und Hinweise
@@ -470,6 +500,7 @@ public sealed partial class MainWindow : Window
             Timeline.Children.Add(Positioned(new Rectangle { Width = 2, Height = bottom - Pad - AxisHeight + 4, Fill = accent }, X(now) - 1, Pad + AxisHeight - 4));
         }
         if (_entryId is { } current) Highlight(current);
+        UpdateMapButton();
     }
 
     private void AddLane(string text, double y, double width, Brush labelBrush, Brush fill)

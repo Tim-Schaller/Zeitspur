@@ -61,6 +61,13 @@ public static class SettingsCatalog
                     "Solange ein Spiel vorn ist, nimmt Zeitspur nichts auf – kein Speicherplatz für Spielbilder, keine Rechenzeit, die dem Spiel fehlt."),
                 new("min_free_disk_gb", "Pause unter freiem Speicher (GB)", FieldKind.Number, Min: 0, Max: 10000, Step: 0.5),
             ]),
+            new("Fokus",
+            [
+                new("pause_in_focus", "Während einer Fokus-Sitzung pausieren", FieldKind.Bool,
+                    "Solange in Windows eine Fokus-Sitzung läuft, nimmt Zeitspur nichts auf."),
+                new("record_only_in_focus", "Nur während einer Fokus-Sitzung aufnehmen", FieldKind.Bool,
+                    "Zeitspur nimmt nur auf, solange eine Fokus-Sitzung läuft – etwa nur bei konzentrierter Arbeit."),
+            ], "Fokus-Sitzungen startest du in Windows unter Einstellungen › System › Fokus oder in der Uhr-App. Ohne Fokus-Funktion (Windows 10) gelten beide Schalter nicht."),
         ]),
         new("Speicher", "\uEDA2",
         [

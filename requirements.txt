@@ -5,6 +5,10 @@ pywin32==312; sys_platform == "win32"
 Pillow==12.3.0
 pywebview==6.2.1
 pythonnet==3.1.0; sys_platform == "win32"
+# Windows 11: Fokus-Sitzungen (Windows.UI.Shell.FocusSessionManager, winfocus.py)
+winrt-runtime==4.2.1; sys_platform == "win32"
+winrt-Windows.Foundation==4!10.0.28000.3231; sys_platform == "win32"
+winrt-Windows.UI.Shell==4!10.0.28000.3231; sys_platform == "win32"
 pystray==0.19.5
 psutil==7.2.2
 PyYAML==6.0.3

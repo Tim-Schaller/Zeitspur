@@ -45,7 +45,7 @@ class CaptureState(str, enum.Enum):
     IDLE = "idle"
     EXCLUDED = "excluded"
     GAME = "game"           # ein Spiel ist vorn (macgames/wingames, Einstellung pause_while_gaming)
-    FOCUS = "focus"         # nur Mac: ein Fokus hält die Aufnahme an (Fokusfilter, macfocus)
+    FOCUS = "focus"         # ein Fokus hält die Aufnahme an (macfocus: Fokusfilter, winfocus: Fokus-Sitzung)
     NO_DISK = "no_disk"
     ERROR = "error"
     STOPPED = "stopped"
@@ -235,7 +235,7 @@ class CaptureLoop(threading.Thread):
         self._title_patterns = cfg.title_patterns()
         self._lock = threading.Lock()
         self._reset_requested = threading.Event()
-        self._focus = None      # Mac: macfocus.FocusWatcher, beim ersten Takt angelegt
+        self._focus = None      # macfocus/winfocus.FocusWatcher, beim ersten Takt angelegt
 
     # ---- Steuerung -------------------------------------------------------
     def set_paused(self, paused: bool) -> None:
@@ -309,8 +309,14 @@ class CaptureLoop(threading.Thread):
         if self._reset_requested.is_set():
             self._reset_requested.clear()
             self._close_blocks()
-        # Mac: den Fokusstand in jedem Takt abholen, auch in Pausen - so geht kein Wechsel verloren
-        focus_reason = self._focus_pause_reason() if self.TWO_STAGE else ""
+        # Mac: den Fokusstand in jedem Takt abholen, auch in Pausen - so geht kein Wechsel verloren.
+        # Windows: nur, wenn eine Fokus-Einstellung an ist (sonst gar kein Wächter, kein Abo).
+        if self.TWO_STAGE:
+            focus_reason = self._focus_pause_reason()
+        elif sys.platform == "win32" and (self.cfg.pause_in_focus or self.cfg.record_only_in_focus):
+            focus_reason = self._win_focus_pause_reason()
+        else:
+            focus_reason = ""
         if self.paused:
             self._suspend(CaptureState.PAUSED)
             return
@@ -354,6 +360,14 @@ class CaptureLoop(threading.Thread):
         if self._focus is None:
             self._focus = macfocus.FocusWatcher(data_dir() / macfocus.STATE_FILE)
         return macfocus.pause_reason(self._focus.poll(), self.cfg.record_only_in_focus)
+
+    def _win_focus_pause_reason(self) -> str:
+        """Windows: Grund, aus dem eine Fokus-Sitzung die Aufnahme gerade anhält (winfocus), sonst ""."""
+        from . import winfocus
+
+        if self._focus is None:
+            self._focus = winfocus.FocusWatcher()
+        return winfocus.pause_reason(self._focus.poll(), self.cfg.pause_in_focus, self.cfg.record_only_in_focus)
 
     # ---- Erfassung -------------------------------------------------------
     def _matches_deny(self, name: str, title: str) -> bool:

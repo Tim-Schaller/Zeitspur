@@ -73,3 +73,23 @@ def test_urteil_wird_zwischengespeichert(monkeypatch):
 
 def test_ohne_fenster_kein_spiel():
     assert wingames.is_game(None) is False
+
+
+def test_windows_fokus_haelt_aufnahme_an(storage, monkeypatch):
+    """Windows: Läuft eine Fokus-Sitzung und ist pause_in_focus an, wird nichts aufgenommen."""
+    from zeitspur import capture, winfocus
+    from zeitspur.capture import CaptureLoop, CaptureState
+    from zeitspur.config import Config
+
+    cfg = Config(pause_in_focus=True, pause_while_gaming=False)
+    import threading
+    loop = CaptureLoop(cfg, storage, None, threading.Event(), start_delay=0)
+    monkeypatch.setattr(capture.sys, "platform", "win32")
+    monkeypatch.setattr(loop, "TWO_STAGE", False)
+    monkeypatch.setattr(winfocus, "FocusWatcher", lambda: type("W", (), {"poll": lambda s: True, "close": lambda s: None})())
+    monkeypatch.setattr(capture.winutil, "is_session_locked", lambda: False)
+    monkeypatch.setattr(capture.winutil, "idle_seconds", lambda: 0)
+    monkeypatch.setattr(capture.winutil, "free_disk_bytes", lambda p: 10 ** 12)
+    monkeypatch.setattr(loop, "_capture_all", lambda fg, now_ms: pytest.fail("im Fokus keine Aufnahme"))
+    loop.tick()
+    assert loop.state == CaptureState.FOCUS and loop.state_detail == winfocus.REASON_PAUSE

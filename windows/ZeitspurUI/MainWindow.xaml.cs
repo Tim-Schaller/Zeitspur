@@ -66,6 +66,16 @@ public sealed partial class MainWindow : Window
             e.Cancel = true;
             HideWindow();
         };
+        NoticeBar.Closed += (_, _) => _dismissedNotice = NoticeBar.Message;   // weggeklickt: bis sich etwas ändert
+        // Regelmäßig nachsehen, nur solange das Fenster offen ist: vorn alle 5 s, im Hintergrund jede Minute
+        _poll = DispatcherQueue.CreateTimer();
+        _poll.Interval = TimeSpan.FromSeconds(5);
+        _poll.Tick += (_, _) => OnPoll();
+        Activated += (_, e) =>
+        {
+            _foreground = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (_foreground) OnPoll();
+        };
         // Das Suchfeld liegt in der Titelleiste - dort muss es Klicks bekommen, statt das Fenster zu ziehen.
         // Pfeiltasten auch dann, wenn ein Element sie schon verarbeitet hat (ScrollViewer, Knöpfe)
         Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnRootKeyDown), true);
@@ -73,10 +83,47 @@ public sealed partial class MainWindow : Window
         TitleBar.SizeChanged += (_, _) => UpdateTitleBarRegions();
     }
 
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _poll;
+    private bool _foreground = true;
+    private int _ticks;
+    private DateTime _lastBackground;
+
+    /// <summary>Zustand alle 5 s (Update-Fortschritt, Pause), den heutigen Tag jede Minute - nur bei offenem Fenster.</summary>
+    private void OnPoll()
+    {
+        if (!_foreground)
+        {
+            if (DateTime.UtcNow - _lastBackground < TimeSpan.FromSeconds(55)) return;
+            _lastBackground = DateTime.UtcNow;
+        }
+        RefreshState();
+        if (++_ticks % 12 == 0 || !_foreground) _ = RefreshTodayIfChanged();
+    }
+
+    private async Task RefreshTodayIfChanged()
+    {
+        if (_day != DateOnly.FromDateTime(DateTime.Now) || _dayData is not { } old || SearchPanel.Visibility == Visibility.Visible) return;
+        try
+        {
+            var fresh = await _backend.Call("get_day", _day.ToString("yyyy-MM-dd"));
+            static string Fingerprint(JsonElement d) =>
+                $"{d.GetProperty("total_entries")}|{d.GetProperty("last_ms")}|{d.GetProperty("events").GetArrayLength()}|" +
+                (d.TryGetProperty("location_strip", out var st) ? st.GetArrayLength() : 0);
+            if (Fingerprint(fresh) == Fingerprint(old)) return;   // nichts Neues: nicht neu zeichnen
+            _dayData = fresh;
+            Render();
+        }
+        catch (BackendException)
+        {
+        }
+    }
+
     public void ShowAndActivate()
     {
         AppWindow.Show();
         Activate();
+        _poll.Start();
+        _ = RefreshPluginProblems();
         TimelineScroll.Focus(FocusState.Programmatic);   // nicht das Suchfeld - sonst landen die Pfeiltasten dort
         _ = _backend.Notify("shown");
         _ = LoadDay();
@@ -85,6 +132,7 @@ public sealed partial class MainWindow : Window
 
     public void HideWindow()
     {
+        _poll.Stop();
         AppWindow.Hide();
         _ = _backend.Notify("hidden");
     }
@@ -118,6 +166,8 @@ public sealed partial class MainWindow : Window
             });
             PauseButton.Content = _paused ? "Fortsetzen" : "Pause";
             PauseButton.IsEnabled = info.GetProperty("ready").GetBoolean();
+            ShowUpdate(info.TryGetProperty("update", out var u) ? u : default);
+            ShowNotice(info, state);
         }
         catch (BackendException)
         {
@@ -129,7 +179,127 @@ public sealed partial class MainWindow : Window
     private void OnPlugins(object sender, RoutedEventArgs e) => _openPlugins();
 
     /// <summary>Tag neu laden, z. B. nachdem sich die Plugins geändert haben.</summary>
-    public void Reload() => _ = LoadDay();
+    public void Reload()
+    {
+        _ = LoadDay();
+        _ = RefreshPluginProblems();
+    }
+
+    // ------------------------------------------------------------------ Update und Hinweise
+    private void ShowUpdate(JsonElement u)
+    {
+        // Wie die Webseite: angeboten, lädt, bereit, installiert, gescheitert. Eine Prüfung ohne Netz bleibt still.
+        var status = u.ValueKind == JsonValueKind.Object ? Str(u, "status") : "";
+        var version = u.ValueKind == JsonValueKind.Object ? Str(u, "version") : "";
+        bool active = status is "available" or "downloading" or "ready" or "installing" || (status == "error" && version.Length > 0);
+        UpdateBar.IsOpen = active;
+        if (!active) return;
+        bool auto = u.TryGetProperty("auto", out var a) && a.ValueKind == JsonValueKind.True;
+        string text, button = "";
+        switch (status)
+        {
+            case "available":
+                text = auto ? $"Zeitspur {version} ist verfügbar und wird im Hintergrund geladen." : $"Zeitspur {version} ist verfügbar.";
+                if (Str(u, "error") is { Length: > 0 } err) text += " Laden fehlgeschlagen: " + err;
+                button = "Jetzt aktualisieren";
+                break;
+            case "downloading":
+                var progress = u.TryGetProperty("progress", out var pr) && pr.ValueKind == JsonValueKind.Number ? pr.GetDouble() : 0;
+                text = $"Zeitspur {version} wird geladen … {Math.Round(progress * 100)} %";
+                break;
+            case "ready":
+                var idle = u.TryGetProperty("idle_s", out var i) && i.ValueKind == JsonValueKind.Number ? i.GetDouble() : 300;
+                var idleText = idle < 60 ? $"{Math.Round(idle)} Sekunden" : Math.Round(idle / 60) == 1 ? "1 Minute" : $"{Math.Round(idle / 60)} Minuten";
+                text = auto ? $"Zeitspur {version} ist geladen und geprüft. Es wird installiert, sobald der PC {idleText} nicht benutzt wird."
+                            : $"Zeitspur {version} ist geladen und geprüft.";
+                button = "Jetzt installieren";
+                break;
+            case "installing":
+                text = $"Zeitspur {version} wird installiert – das Fenster schließt sich, Zeitspur startet gleich wieder.";
+                break;
+            default:
+                text = $"Das Update auf {version} ist fehlgeschlagen: {(Str(u, "error") is { Length: > 0 } e ? e : "siehe Protokoll")}";
+                button = "Erneut versuchen";
+                break;
+        }
+        UpdateBar.Message = text;
+        UpdateButton.Content = button;
+        UpdateButton.Visibility = button.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // Kurzer Changelog der angebotenen Version (Punkte aus CHANGELOG.md)
+        var items = (Str(u, "notes")).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)
+            .Select(l => l.TrimStart('-', '*', '•', ' ')).ToList();
+        UpdateNews.Visibility = items.Count > 0 || Str(u, "release_url").Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNewsTitle.Text = $"Neu in Zeitspur {version}";
+        UpdateNewsText.Text = string.Join("\n", items.Take(6).Select(t => "• " + t)) + (items.Count > 6 ? $"\n… und {items.Count - 6} weitere" : "");
+        UpdateLink.Visibility = Str(u, "release_url").Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnUpdate(object sender, RoutedEventArgs e)
+    {
+        UpdateButton.IsEnabled = false;
+        try { ShowUpdate(await _backend.Call("update_now")); }
+        catch (BackendException ex) { UpdateBar.Message = ex.Message; }
+        finally { UpdateButton.IsEnabled = true; }
+    }
+
+    private void OnReleasePage(object sender, RoutedEventArgs e) => _ = _backend.Call("open_release_page");
+
+    private Action? _noticeAction;
+    private string? _dismissedNotice;
+
+    private void ShowNotice(JsonElement info, string state)
+    {
+        string? text = null;
+        var severity = InfoBarSeverity.Error;
+        Action? action = null;
+        string actionLabel = "";
+        bool firstRun = info.TryGetProperty("first_run", out var fr) && fr.ValueKind == JsonValueKind.True;
+        if (firstRun) { NoticeBar.IsOpen = false; return; }
+        if (info.TryGetProperty("tesseract_available", out var t) && t.ValueKind == JsonValueKind.False)
+            text = "Texterkennung nicht verfügbar: tesseract.exe wurde nicht gefunden. Bildschirmfotos werden gespeichert, aber die Volltextsuche bleibt leer.";
+        else if (state == "no_disk")
+            text = "Zu wenig freier Speicherplatz – die Aufnahme ist pausiert.";
+        else if (state == "error")
+            text = "Aufnahmefehler: " + (Str(info, "capture_detail") is { Length: > 0 } d ? d : "siehe Protokoll");
+        else if (_pluginProblem is { } problem)
+        {
+            text = problem;
+            severity = InfoBarSeverity.Warning;
+            action = _openPlugins;
+            actionLabel = "Jetzt einrichten";
+        }
+        if (text is null || text == _dismissedNotice) { NoticeBar.IsOpen = false; return; }
+        NoticeBar.Severity = severity;
+        NoticeBar.Message = text;
+        _noticeAction = action;
+        NoticeButton.Content = actionLabel;
+        NoticeButton.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
+        NoticeBar.IsOpen = true;
+    }
+
+    private void OnNoticeAction(object sender, RoutedEventArgs e) => _noticeAction?.Invoke();
+
+    private string? _pluginProblem;
+
+    /// <summary>Hinzugefügte Plugins, denen noch Zugangsdaten oder Einstellungen fehlen.</summary>
+    public async Task RefreshPluginProblems()
+    {
+        try
+        {
+            var list = await _backend.Call("list_plugins");
+            var open = list.EnumerateArray()
+                .Where(p => p.GetProperty("installed").GetBoolean() && p.GetProperty("available").GetBoolean()
+                            && p.GetProperty("problem").ValueKind == JsonValueKind.String)
+                .Select(p => p.GetProperty("name").GetString()).ToList();
+            _pluginProblem = open.Count == 0 ? null
+                : $"{(open.Count == 1 ? "Ein Plugin braucht" : open.Count + " Plugins brauchen")} noch Zugangsdaten oder Einstellungen: {string.Join(", ", open)}.";
+        }
+        catch (BackendException)
+        {
+            _pluginProblem = null;
+        }
+        RefreshState();
+    }
 
     private async void OnPause(object sender, RoutedEventArgs e)
     {
@@ -518,7 +688,7 @@ public sealed partial class MainWindow : Window
     private void SetDetailMode(bool place)
     {
         var entryOnly = place ? Visibility.Collapsed : Visibility.Visible;
-        PrevEntry.Visibility = NextEntry.Visibility = entryOnly;
+        PrevEntry.Visibility = NextEntry.Visibility = DeleteEntry.Visibility = entryOnly;
         DetailTextLabel.Visibility = DetailText.Visibility = entryOnly;
         if (place) ThumbFrame.Visibility = Visibility.Collapsed;
         if (!place) PlaceNaming.Visibility = Visibility.Collapsed;
@@ -542,6 +712,63 @@ public sealed partial class MainWindow : Window
         {
             DetailMeta.Text = ex.Message;
         }
+    }
+
+    // ------------------------------------------------------------------ Export und Löschen
+    private async void OnExport(object sender, RoutedEventArgs e)
+    {
+        var tag = (string)((MenuFlyoutItem)sender).Tag;
+        try
+        {
+            var result = await _backend.Call("export_day", _day.ToString("yyyy-MM-dd"), tag.EndsWith("+text"), tag.StartsWith("file") ? "file" : "clipboard");
+            if (result.TryGetProperty("cancelled", out _)) return;
+            var kb = result.TryGetProperty("bytes", out var b) ? Math.Max(1, b.GetInt64() / 1024) : 0;
+            Notice(result.TryGetProperty("path", out var path)
+                ? $"Gespeichert: {path.GetString()} ({kb} KB)"
+                : $"Der Tag liegt als Markdown in der Zwischenablage ({kb} KB) – zum Einfügen etwa in Claude.", InfoBarSeverity.Success);
+        }
+        catch (BackendException ex)
+        {
+            Notice("Export fehlgeschlagen: " + ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private void Notice(string text, InfoBarSeverity severity)
+    {
+        NoticeBar.Severity = severity;
+        NoticeBar.Message = text;
+        NoticeButton.Visibility = Visibility.Collapsed;
+        _noticeAction = null;
+        NoticeBar.IsOpen = true;
+    }
+
+    private async void OnDeleteEntry(object sender, RoutedEventArgs e)
+    {
+        if (_entryId is not { } id) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "Eintrag löschen?",
+            Content = "Bildschirmfoto und erkannter Text dieses Eintrags werden endgültig gelöscht.",
+            PrimaryButtonText = "Löschen",
+            CloseButtonText = "Abbrechen",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var next = _nextId ?? _prevId;
+        try
+        {
+            await _backend.Call("delete_entry", id);
+        }
+        catch (BackendException ex)
+        {
+            Notice("Löschen fehlgeschlagen: " + ex.Message, InfoBarSeverity.Error);
+            return;
+        }
+        _entryId = null;
+        await LoadDay();
+        if (next is { } n) await ShowEntry(n);
+        else { DetailPanel.Visibility = Visibility.Collapsed; DetailHint.Visibility = Visibility.Visible; }
     }
 
     private void OnPrevEntry(object sender, RoutedEventArgs e) => Step(-1);

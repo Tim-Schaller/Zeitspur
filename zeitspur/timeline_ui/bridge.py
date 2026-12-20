@@ -262,6 +262,24 @@ def coerce_config(values: dict[str, Any], base: Config | None = None) -> Config:
     return cfg.validate()
 
 
+def _ask_save_path_win32(suggested: str) -> Path | None:
+    """Speichern-Dialog von Windows (comdlg32) - für die native Oberfläche, die kein pywebview-Fenster hat."""
+    import pywintypes
+    import win32con
+    import win32gui
+
+    downloads = Path.home() / "Downloads"
+    try:
+        name, _filter, _flags = win32gui.GetSaveFileNameW(
+            InitialDir=str(downloads if downloads.exists() else Path.home()), File=suggested, DefExt="md",
+            Filter="Markdown (*.md)\0*.md\0Alle Dateien (*.*)\0*.*\0",
+            Flags=win32con.OFN_OVERWRITEPROMPT | win32con.OFN_PATHMUSTEXIST, Title="Tag exportieren")
+    except pywintypes.error:
+        return None   # abgebrochen
+    path = Path(name)
+    return path if path.suffix else path.with_suffix(".md")
+
+
 class Bridge:
     def __init__(self, app: "App"):
         self._app = app  # Unterstrich: pywebview soll das App-Objekt nicht als API introspizieren
@@ -511,6 +529,8 @@ class Bridge:
 
     def _ask_save_path(self, suggested: str) -> Path | None:
         window = self._app.window
+        if window is None and sys.platform == "win32":
+            return _ask_save_path_win32(suggested)   # native Oberfläche: kein pywebview-Fenster, Windows-Dialog
         if window is None:
             raise RuntimeError("Das Zeitspur-Fenster ist nicht verfügbar.")
         import webview

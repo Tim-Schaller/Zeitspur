@@ -12,6 +12,7 @@
     <Grid.RowDefinitions>
       <RowDefinition Height="48"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
 
@@ -57,6 +58,15 @@
             <TextBlock x:Name="StateText" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
           </StackPanel>
         </Border>
+        <DropDownButton x:Name="ExportButton" Content="Exportieren" AutomationProperties.Name="Exportieren">
+          <DropDownButton.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuFlyoutItem x:Name="ExportClipboard" Text="Tag in die Zwischenablage" Click="OnExport" Tag="clipboard"/>
+              <MenuFlyoutItem x:Name="ExportClipboardText" Text="… mit Bildschirmtext" Click="OnExport" Tag="clipboard+text"/>
+              <MenuFlyoutItem x:Name="ExportFile" Text="Als Datei speichern …" Click="OnExport" Tag="file"/>
+            </MenuFlyout>
+          </DropDownButton.Flyout>
+        </DropDownButton>
         <Button x:Name="PauseButton" Content="Pause" Click="OnPause"/>
         <Button x:Name="PluginsButton" Click="OnPlugins" ToolTipService.ToolTip="Plugins" Padding="8,6"
                 AutomationProperties.Name="Plugins">
@@ -70,7 +80,28 @@
     </Grid>
 
     <!-- Inhalt: Zeitstrahl oder Suchtreffer links, Details rechts -->
-    <Grid Grid.Row="2" Padding="20,0,20,20" ColumnSpacing="16">
+    <!-- Hinweise: Update, Texterkennung, Speicher, Aufnahmefehler, Plugins ohne Zugangsdaten -->
+    <StackPanel Grid.Row="2" Padding="20,0,20,8" Spacing="6">
+      <InfoBar x:Name="UpdateBar" Severity="Informational" IsClosable="False">
+        <InfoBar.ActionButton>
+          <Button x:Name="UpdateButton" Click="OnUpdate"/>
+        </InfoBar.ActionButton>
+        <InfoBar.Content>
+          <StackPanel x:Name="UpdateNews" Spacing="2" Margin="0,0,0,12">
+            <TextBlock x:Name="UpdateNewsTitle" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+            <TextBlock x:Name="UpdateNewsText" TextWrapping="WrapWholeWords"/>
+            <HyperlinkButton x:Name="UpdateLink" Content="Alle Änderungen auf GitHub" Click="OnReleasePage" Padding="0,4"/>
+          </StackPanel>
+        </InfoBar.Content>
+      </InfoBar>
+      <InfoBar x:Name="NoticeBar" IsClosable="True">
+        <InfoBar.ActionButton>
+          <Button x:Name="NoticeButton" Click="OnNoticeAction"/>
+        </InfoBar.ActionButton>
+      </InfoBar>
+    </StackPanel>
+
+    <Grid Grid.Row="3" Padding="20,0,20,20" ColumnSpacing="16">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="380"/>
@@ -127,6 +158,10 @@
                   </Button>
                   <Button x:Name="NextEntry" Click="OnNextEntry" Padding="8,6" ToolTipService.ToolTip="Nächster Eintrag (→)">
                     <FontIcon Glyph="&#xE76C;" FontSize="12"/>
+                  </Button>
+                  <Button x:Name="DeleteEntry" Click="OnDeleteEntry" Padding="8,6" ToolTipService.ToolTip="Eintrag löschen"
+                          AutomationProperties.Name="Eintrag löschen">
+                    <FontIcon Glyph="&#xE74D;" FontSize="12"/>
                   </Button>
                 </StackPanel>
               </Grid>

@@ -53,6 +53,7 @@ switch ($Aktion) {
         $hits = foreach ($win in $wins) { $win.FindAll('Descendants', $cond) }
         @($hits)[-1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()   # der zuletzt gezeichnete (Dialog)
     }
+    'aufklappen' { (Element $Ziel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() }
     'umschalten' { (Element $Ziel).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
     'schalter' { (Element $Ziel).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
     'seite' {   # Seite der Einstellungen nach Namen wählen

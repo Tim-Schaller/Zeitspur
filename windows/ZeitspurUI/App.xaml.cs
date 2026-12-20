@@ -8,13 +8,14 @@ public partial class App : Application
     private MainWindow? _window;
     private Backend? _backend;
     private SettingsWindow? _settings;
+    private PluginsWindow? _plugins;
 
     public App() => InitializeComponent();
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         _backend = new Backend(DispatcherQueue.GetForCurrentThread());
-        _window = new MainWindow(_backend, OpenSettings);
+        _window = new MainWindow(_backend, OpenSettings, OpenPlugins);
         _backend.EventReceived += OnEvent;
         // Das Fenster erscheint erst auf "show" von Zeitspur - so startet die Oberfläche auch unsichtbar.
     }
@@ -23,6 +24,13 @@ public partial class App : Application
     {
         _settings ??= new SettingsWindow(_backend!);
         _ = _settings.ShowAndLoad();
+    }
+
+    private void OpenPlugins()
+    {
+        // Nach einer Änderung (Plugin hinzugefügt, entfernt ...) zeigt der Zeitstrahl die neuen Spuren
+        _plugins ??= new PluginsWindow(_backend!, () => _window?.Reload());
+        _ = _plugins.ShowAndLoad();
     }
 
     private void OnEvent(string name)
@@ -37,6 +45,9 @@ public partial class App : Application
                 break;
             case "settings":
                 OpenSettings();
+                break;
+            case "plugins":
+                OpenPlugins();
                 break;
             case "state_changed":
                 _window?.RefreshState();

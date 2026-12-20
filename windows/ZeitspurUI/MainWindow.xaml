@@ -58,6 +58,10 @@
           </StackPanel>
         </Border>
         <Button x:Name="PauseButton" Content="Pause" Click="OnPause"/>
+        <Button x:Name="PluginsButton" Click="OnPlugins" ToolTipService.ToolTip="Plugins" Padding="8,6"
+                AutomationProperties.Name="Plugins">
+          <FontIcon Glyph="&#xEA86;" FontSize="14"/>
+        </Button>
         <Button x:Name="SettingsButton" Click="OnSettings" ToolTipService.ToolTip="Einstellungen" Padding="8,6"
                 AutomationProperties.Name="Einstellungen">
           <FontIcon Glyph="&#xE713;" FontSize="14"/>

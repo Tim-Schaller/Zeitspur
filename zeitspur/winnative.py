@@ -6,7 +6,7 @@ Kindprozess erbt. Es gibt keinen benannten Kanal und keinen Port, über den ein 
 Protokoll: eine JSON-Nachricht je Zeile (UTF-8).
     Oberfläche -> Zeitspur:  {"id": 7, "method": "get_day", "args": ["2026-12-20"]}
     Zeitspur -> Oberfläche:  {"id": 7, "result": ...}   oder   {"id": 7, "error": "..."}
-    Zeitspur -> Oberfläche:  {"event": "show" | "hide" | "settings" | "state_changed" | "quit"}
+    Zeitspur -> Oberfläche:  {"event": "show" | "hide" | "settings" | "plugins" | "state_changed" | "quit"}
 Erlaubt sind dieselben öffentlichen Bridge-Methoden, die pywebview der Webseite gibt (timeline_ui/bridge.py),
 dazu "ui_event" für Rückmeldungen des Fensters (shown, hidden).
 
@@ -172,6 +172,13 @@ def show_settings(app: "App") -> bool:
     if not show(app):
         return False
     return _ui is not None and _ui.event("settings")
+
+
+def show_plugins(app: "App") -> bool:
+    """Plugin-Fenster der nativen Oberfläche öffnen (startet den Prozess bei Bedarf)."""
+    if not show(app):
+        return False
+    return _ui is not None and _ui.event("plugins")
 
 
 def hide() -> None:

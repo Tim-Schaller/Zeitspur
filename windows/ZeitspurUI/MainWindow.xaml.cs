@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window
 
     private readonly Backend _backend;
     private readonly Action _openSettings;
+    private readonly Action _openPlugins;
     private DateOnly _day = DateOnly.FromDateTime(DateTime.Now);
     private JsonElement? _dayData;
     private bool _paused;
@@ -50,10 +51,11 @@ public sealed partial class MainWindow : Window
     private Border? _selected;
     private int _loadToken;
 
-    public MainWindow(Backend backend, Action openSettings)
+    public MainWindow(Backend backend, Action openSettings, Action openPlugins)
     {
         _backend = backend;
         _openSettings = openSettings;
+        _openPlugins = openPlugins;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
@@ -124,6 +126,10 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnSettings(object sender, RoutedEventArgs e) => _openSettings();
+    private void OnPlugins(object sender, RoutedEventArgs e) => _openPlugins();
+
+    /// <summary>Tag neu laden, z. B. nachdem sich die Plugins geändert haben.</summary>
+    public void Reload() => _ = LoadDay();
 
     private async void OnPause(object sender, RoutedEventArgs e)
     {

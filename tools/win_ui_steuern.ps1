@@ -46,6 +46,13 @@ switch ($Aktion) {
         }
     }
     'wert' { (Element $Ziel).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value }
+    'knopf' {   # Knopf nach seiner Beschriftung auslösen (etwa in Dialogen ohne AutomationId)
+        $cond = New-Object Windows.Automation.AndCondition(
+            (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $Ziel)),
+            (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::Button)))
+        $hits = foreach ($win in $wins) { $win.FindAll('Descendants', $cond) }
+        @($hits)[-1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()   # der zuletzt gezeichnete (Dialog)
+    }
     'umschalten' { (Element $Ziel).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
     'schalter' { (Element $Ziel).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
     'seite' {   # Seite der Einstellungen nach Namen wählen

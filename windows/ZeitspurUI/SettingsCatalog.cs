@@ -27,7 +27,7 @@ public static class SettingsCatalog
             new("Start",
             [
                 new("autostart", "Beim Anmelden bei Windows starten", FieldKind.Bool,
-                    "Legt einen Autostart-Eintrag nur für Ihr Benutzerkonto an (keine Administratorrechte). Zeitspur startet dann im Infobereich, die Aufnahme beginnt kurz verzögert."),
+                    "Legt einen Autostart-Eintrag nur für dein Benutzerkonto an (keine Administratorrechte). Zeitspur startet dann im Infobereich, die Aufnahme beginnt kurz verzögert."),
             ]),
             new("Termine und Anrufe",
             [
@@ -78,7 +78,7 @@ public static class SettingsCatalog
             new("Datenbank",
             [
                 new("db_path", "Speicherort", FieldKind.DatabasePath),
-            ], "Verschlüsselt (AES-256), der Schlüssel ist an Ihr Windows-Konto gebunden. Ein neuer Ort gilt nach einem Neustart von Zeitspur."),
+            ], "Verschlüsselt (AES-256), der Schlüssel ist an dein Windows-Konto gebunden. Ein neuer Ort gilt nach einem Neustart von Zeitspur."),
         ]),
         new("Texterkennung", "\uE8D2",
         [
@@ -110,9 +110,9 @@ public static class SettingsCatalog
             new("Karte",
             [
                 new("map_enabled", "Orte auf der Karte zeigen", FieldKind.Bool,
-                    "Nur dafür lädt Zeitspur Kartenkacheln aus dem Internet – der Kachel-Server erfährt, welche Gegend Sie ansehen. Standardmäßig aus."),
+                    "Nur dafür lädt Zeitspur Kartenkacheln aus dem Internet – der Kachel-Server erfährt, welche Gegend du ansiehst. Standardmäßig aus."),
                 new("map_tile_url", "Kachel-Adresse", FieldKind.Text,
-                    "Nur ändern, wenn Sie einen eigenen Kachel-Server betreiben. Muss https sein und {z}/{x}/{y} enthalten."),
+                    "Nur ändern, wenn du einen eigenen Kachel-Server betreibst. Muss https sein und {z}/{x}/{y} enthalten."),
             ]),
             new("Bekannte Orte",
             [

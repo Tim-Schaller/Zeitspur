@@ -135,7 +135,8 @@ def test_ui_prozess_beantwortet_auftraege_ueber_pipes(tmp_path):
     assert proc.returncode == 0
 
 
-def test_show_settings_startet_oberflaeche_und_schickt_ereignis(monkeypatch, tmp_path):
+@pytest.mark.parametrize("opener, event", [("show_settings", "settings"), ("show_plugins", "plugins")])
+def test_fenster_oeffnen_startet_oberflaeche_und_schickt_ereignis(monkeypatch, tmp_path, opener, event):
     sent = []
 
     class FakeUi:
@@ -153,7 +154,7 @@ def test_show_settings_startet_oberflaeche_und_schickt_ereignis(monkeypatch, tmp
     monkeypatch.setattr(winnative, "exe_path", lambda: tmp_path / "ZeitspurUI.exe")
     monkeypatch.setattr(winnative, "UiProcess", FakeUi)
     app = _app()
-    assert winnative.show_settings(app) is True
-    assert sent == ["show", "settings"]
+    assert getattr(winnative, opener)(app) is True
+    assert sent == ["show", event]
     assert app._visible is True
     monkeypatch.setattr(winnative, "_ui", None)

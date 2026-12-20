@@ -133,3 +133,27 @@ def test_ui_prozess_beantwortet_auftraege_ueber_pipes(tmp_path):
     assert "Unbekannte Funktion" in answers[2]["error"]
     assert {"event": "quit"} in seen
     assert proc.returncode == 0
+
+
+def test_show_settings_startet_oberflaeche_und_schickt_ereignis(monkeypatch, tmp_path):
+    sent = []
+
+    class FakeUi:
+        def __init__(self, app, exe):
+            self.app = app
+
+        def alive(self):
+            return True
+
+        def event(self, name):
+            sent.append(name)
+            return True
+
+    monkeypatch.setattr(winnative, "_ui", None)
+    monkeypatch.setattr(winnative, "exe_path", lambda: tmp_path / "ZeitspurUI.exe")
+    monkeypatch.setattr(winnative, "UiProcess", FakeUi)
+    app = _app()
+    assert winnative.show_settings(app) is True
+    assert sent == ["show", "settings"]
+    assert app._visible is True
+    monkeypatch.setattr(winnative, "_ui", None)

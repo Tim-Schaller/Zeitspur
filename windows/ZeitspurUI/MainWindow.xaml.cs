@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     private readonly Backend _backend;
+    private readonly Action _openSettings;
     private DateOnly _day = DateOnly.FromDateTime(DateTime.Now);
     private JsonElement? _dayData;
     private bool _paused;
@@ -49,9 +50,10 @@ public sealed partial class MainWindow : Window
     private Border? _selected;
     private int _loadToken;
 
-    public MainWindow(Backend backend)
+    public MainWindow(Backend backend, Action openSettings)
     {
         _backend = backend;
+        _openSettings = openSettings;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
@@ -120,6 +122,8 @@ public sealed partial class MainWindow : Window
             StateText.Text = "Zustand unbekannt";
         }
     }
+
+    private void OnSettings(object sender, RoutedEventArgs e) => _openSettings();
 
     private async void OnPause(object sender, RoutedEventArgs e)
     {

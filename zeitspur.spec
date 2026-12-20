@@ -57,6 +57,12 @@ plugin_hidden = ["zeitspur." + m for m in ("credentials", "httpclient", "eventlo
     + ["recurring_ical_events", "x_wr_timezone", "dateutil.rrule", "win32evtlog", "tzdata"] \
     + collect_submodules("icalendar") + LOCATION_MODULES \
     + ["zeitspur.langdock_relay"] + collect_submodules("websockets")   # Langdock-Zugang (WebSocket zum Relay)
+# Windows 1.0: native Oberfläche (Kindprozess ZeitspurUI.exe im Ordner ui), Spielpause und Fokus-Sitzungen -
+# alle bei Bedarf importiert. Fokus braucht die WinRT-Projektionen von pywinrt.
+win10_hidden = ["zeitspur.winnative", "zeitspur.wingames", "zeitspur.winfocus",
+                "winrt.runtime", "winrt.system"] \
+    + collect_submodules("winrt.windows.foundation") + collect_submodules("winrt.windows.ui.shell")
+win10_bins = collect_dynamic_libs("winrt")
 plugin_datas = collect_data_files("tzdata") + collect_data_files("icalendar")
 excludes_common = ["tkinter", "matplotlib", "numpy", "scipy", "pandas", "PyQt5", "PyQt6", "PySide2", "PySide6",
                    "gi", "cefpython3", "IPython", "jupyter", "notebook", "pytest", "PyInstaller"]
@@ -65,9 +71,9 @@ excludes_common = ["tkinter", "matplotlib", "numpy", "scipy", "pandas", "PyQt5",
 a_service = Analysis(
     [str(ROOT / "launchers" / "service_entry.py")],
     pathex=[str(ROOT)],
-    binaries=runtime_bins,
+    binaries=runtime_bins + win10_bins,
     datas=ui_datas + runtime_datas + mcp_datas + channel_datas + plugin_datas,
-    hiddenimports=common_hidden + mcp_hidden + plugin_hidden + ["pystray._win32", "clr", "clr_loader", "webview.platforms.winforms",
+    hiddenimports=common_hidden + mcp_hidden + plugin_hidden + win10_hidden + ["pystray._win32", "clr", "clr_loader", "webview.platforms.winforms",
                                                 "webview.platforms.edgechromium", "mss.windows", "zeitspur.mcp_server",
                                                 # Phase 2: Outlook-COM (lazy importiert) fuer PyInstaller sichtbar machen
                                                 "pythoncom", "pywintypes", "win32com", "win32com.client",

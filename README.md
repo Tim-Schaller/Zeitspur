@@ -166,6 +166,20 @@ Start automatisch.
 
 ## Bedienung: Tray-Menü und Zeitstrahl
 
+**Native Oberfläche (ab 1.0):** Zeitstrahl, Suche, Einstellungen, Plugins und Ersteinrichtung sind eine eigene
+Windows-11-App (WinUI 3 mit Mica, Quelltext in `windows/ZeitspurUI`). Sie läuft als Kindprozess von Zeitspur
+(`ui\ZeitspurUI.exe`) und spricht über ihre Standardein- und -ausgabe mit ihm – ohne Port, ohne benannten
+Kanal, ohne WebView2. Ist sie nicht vorhanden oder ist `ZEITSPUR_WEB_UI=1` gesetzt, zeigt Zeitspur wie bisher
+die Webseite. Neu unter Windows:
+
+- **Spielpause:** Solange ein Spiel vorn ist, nimmt Zeitspur nichts auf (Direct3D-Vollbild, Spieleliste der
+  Xbox Game Bar, Steam-, Epic-, Xbox-, GOG-, Riot-, Ubisoft- und EA-Bibliotheken). Einstellung „Beim Spielen
+  pausieren“, standardmäßig an.
+- **Fokus-Sitzungen:** Auf Wunsch pausiert die Aufnahme während einer Fokus-Sitzung von Windows 11 oder läuft
+  nur dann (Einstellungen › Aufnahme › Fokus). Zeitspur liest den Zustand über `FocusSessionManager` und folgt
+  dessen Ereignis, statt abzufragen.
+- **Orte-Spur** im Zeitstrahl mit Benennen direkt aus dem Zeitstrahl. Die Karte gibt es vorerst nur in der Webseite.
+
 **Tray-Symbol**: ein Ring („Zeitachse“) mit Aufnahmepunkt. Die **Farbe zeigt den Zustand** (grün Aufnahme, gelb
 pausiert, grau gesperrt/inaktiv, rot Fehler/kein Speicherplatz), und **während der
 Aufnahme läuft das helle Ringsegment um** – steht es still, wird gerade nichts aufgezeichnet. In jedem anderen
@@ -951,16 +965,18 @@ liefert Details zur Frame-Erkennung.
 
 ## Entwicklung und Build
 
-Voraussetzungen: Python 3.13 (64 Bit), PowerShell 7. Adminrechte werden nicht benötigt.
+Voraussetzungen: Python 3.13 (64 Bit), PowerShell 7, .NET SDK 10 (für die native Oberfläche). Adminrechte
+werden nicht benötigt.
 
 ```bash
 python -m venv .venv
 .venv\Scripts\pip install -r requirements-dev.txt
+pwsh -File tools\install_dotnet.ps1       # .NET SDK 10 pro Benutzer (fuer windows\ZeitspurUI)
 pwsh -File tools\fetch_tesseract.ps1      # laedt Tesseract 5.5.3 + Sprachdaten (SHA-256 geprueft), baut installer\tesseract-portable
 pwsh -File tools\install_innosetup.ps1    # Inno Setup 6 pro Benutzer (fuer den Installer)
 .venv\Scripts\python -m pytest -q          # Tests
 .\run_dev.ps1 -Show -Debug                 # Dienst aus dem Quelltext starten
-.\build.ps1                                # Tests, PyInstaller, Tesseract-Kopie, Installer -> dist\ZeitspurSetup.exe
+.\build.ps1                                # Tests, PyInstaller, Tesseract-Kopie, Oberflaeche (ui\), Installer -> dist\ZeitspurSetup.exe
 $env:ZEITSPUR_BUILD_MCP_EXE = "1"; .\build.ps1   # zusaetzlich separate ZeitspurMCP.exe bauen
 .\build.ps1 -Release                       # Release-Ausgabe fuer andere -> dist-release\ZeitspurSetup.exe
 ```

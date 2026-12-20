@@ -77,7 +77,7 @@ if ($Release) {
 
 Write-Host '== Virenscanner-Wächter: bleiben die EXEs 10 s nach dem Build erhalten?'
 Start-Sleep -Seconds 10
-$expected = @('Zeitspur.exe')
+$expected = @('Zeitspur.exe')   # ui\ZeitspurUI.exe wird erst danach gebaut und dort geprüft
 if ($env:ZEITSPUR_BUILD_MCP_EXE -eq '1') { $expected += 'ZeitspurMCP.exe' }
 foreach ($exe in $expected) {
     if (-not (Test-Path (Join-Path $appDir $exe))) {
@@ -89,6 +89,20 @@ Write-Host '== Tesseract-Bundle kopieren'
 $tessDst = Join-Path $appDir 'tesseract'
 Remove-Item $tessDst -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $root 'installer\tesseract-portable') $tessDst -Recurse
+
+Write-Host '== Native Oberfläche (WinUI 3) bauen'
+# Eigenes Programm im Ordner ui (zeitspur/winnative.py startet es). Eigenständig veröffentlicht: braucht auf dem
+# Ziel-PC weder .NET noch das Windows App SDK und keine Administratorrechte.
+$dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
+if (-not $dotnet) { $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe' }
+if (-not (Test-Path $dotnet)) { throw '.NET SDK nicht gefunden - tools\install_dotnet.ps1 ausfuehren (ohne Administratorrechte)' }
+$uiDst = Join-Path $appDir 'ui'
+Remove-Item $uiDst -Recurse -Force -ErrorAction SilentlyContinue
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+& $dotnet publish (Join-Path $root 'windows\ZeitspurUI\ZeitspurUI.csproj') -c Release -r win-x64 -p:Platform=x64 `
+    --self-contained -nologo -v:q -o $uiDst
+if ($LASTEXITCODE) { throw 'dotnet publish (ZeitspurUI) fehlgeschlagen' }
+if (-not (Test-Path (Join-Path $uiDst 'ZeitspurUI.exe'))) { throw 'ui\ZeitspurUI.exe fehlt nach dem Build' }
 
 Write-Host '== Lizenzen (LICENSE.txt, THIRD-PARTY-NOTICES.txt)'
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $appDir 'LICENSE.txt') -Force

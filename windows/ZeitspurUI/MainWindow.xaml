@@ -5,16 +5,27 @@
   <Window.SystemBackdrop>
     <MicaBackdrop/>
   </Window.SystemBackdrop>
-  <Grid>
+  <Grid x:Name="Root">
+    <Grid.KeyboardAccelerators>
+      <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="OnFocusSearch"/>
+    </Grid.KeyboardAccelerators>
     <Grid.RowDefinitions>
       <RowDefinition Height="48"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
 
-    <!-- Titelleiste: nur Name, der Rest ist Ziehfläche -->
+    <!-- Titelleiste: Name links, Suche in der Mitte (wie im Explorer und in Outlook), der Rest ist Ziehfläche -->
     <Grid x:Name="TitleBar" Padding="16,0,140,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
       <TextBlock Text="Zeitspur" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"/>
+      <AutoSuggestBox x:Name="SearchBox" Grid.Column="1" Width="420" VerticalAlignment="Center"
+                      PlaceholderText="Bildschirmtext, Fenster oder Programm suchen (Strg+F)"
+                      QueryIcon="Find" QuerySubmitted="OnSearch"/>
     </Grid>
 
     <!-- Kopfzeile: Tag wechseln, Zustand der Aufnahme -->
@@ -50,40 +61,80 @@
       </StackPanel>
     </Grid>
 
-    <!-- Inhalt: Zeitstrahl links, Details rechts -->
+    <!-- Inhalt: Zeitstrahl oder Suchtreffer links, Details rechts -->
     <Grid Grid.Row="2" Padding="20,0,20,20" ColumnSpacing="16">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="340"/>
+        <ColumnDefinition Width="380"/>
       </Grid.ColumnDefinitions>
 
       <Border CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
               BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-        <Grid x:Name="TimelineHost" SizeChanged="OnTimelineSizeChanged">
-          <Canvas x:Name="Timeline"/>
-          <TextBlock x:Name="EmptyText" Text="Für diesen Tag gibt es keine Aufnahmen."
-                     HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
-                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <Grid>
+          <Grid x:Name="TimelineHost" SizeChanged="OnTimelineSizeChanged">
+            <ScrollViewer x:Name="TimelineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          IsTabStop="True" AutomationProperties.Name="Zeitstrahl">
+              <Canvas x:Name="Timeline" VerticalAlignment="Top"/>
+            </ScrollViewer>
+            <TextBlock x:Name="EmptyText" Text="Für diesen Tag gibt es keine Aufnahmen."
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+          </Grid>
+
+          <!-- Suchtreffer, nach Tagen gruppiert -->
+          <Grid x:Name="SearchPanel" Visibility="Collapsed" Padding="16,12,16,0">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid>
+              <TextBlock x:Name="SearchTitle" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
+              <Button HorizontalAlignment="Right" Click="OnCloseSearch" Content="Zurück zum Zeitstrahl"/>
+            </Grid>
+            <ListView x:Name="SearchResults" Grid.Row="1" Margin="0,8,0,0" SelectionMode="Single"
+                      SelectionChanged="OnSearchResultSelected"/>
+          </Grid>
         </Grid>
       </Border>
 
+      <!-- Details zum gewählten Eintrag -->
       <Border Grid.Column="1" CornerRadius="8" Padding="16"
               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
               BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-        <ScrollViewer>
-          <StackPanel Spacing="10">
-            <TextBlock x:Name="DetailHint" Text="Einen Block im Zeitstrahl wählen, um das Bildschirmfoto zu sehen."
-                       TextWrapping="WrapWholeWords" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <Border x:Name="ThumbFrame" CornerRadius="6" Visibility="Collapsed"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-              <Image x:Name="Thumb" Stretch="Uniform"/>
-            </Border>
-            <TextBlock x:Name="DetailApp" Style="{StaticResource BodyStrongTextBlockStyle}"/>
-            <TextBlock x:Name="DetailTitle" TextWrapping="WrapWholeWords"/>
-            <TextBlock x:Name="DetailTime" Style="{StaticResource CaptionTextBlockStyle}"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-          </StackPanel>
-        </ScrollViewer>
+        <Grid>
+          <TextBlock x:Name="DetailHint" TextWrapping="WrapWholeWords"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     Text="Einen Block im Zeitstrahl wählen, um das Bildschirmfoto zu sehen. Mit ← und → geht es zum vorigen und nächsten Eintrag."/>
+          <ScrollViewer x:Name="DetailPanel" Visibility="Collapsed">
+            <StackPanel Spacing="10">
+              <Grid>
+                <StackPanel>
+                  <TextBlock x:Name="DetailApp" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                  <TextBlock x:Name="DetailTime" Style="{StaticResource CaptionTextBlockStyle}"
+                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4" VerticalAlignment="Top">
+                  <Button x:Name="PrevEntry" Click="OnPrevEntry" Padding="8,6" ToolTipService.ToolTip="Vorheriger Eintrag (←)">
+                    <FontIcon Glyph="&#xE76B;" FontSize="12"/>
+                  </Button>
+                  <Button x:Name="NextEntry" Click="OnNextEntry" Padding="8,6" ToolTipService.ToolTip="Nächster Eintrag (→)">
+                    <FontIcon Glyph="&#xE76C;" FontSize="12"/>
+                  </Button>
+                </StackPanel>
+              </Grid>
+              <Border x:Name="ThumbFrame" CornerRadius="6" Visibility="Collapsed"
+                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Image x:Name="Thumb" Stretch="Uniform"/>
+              </Border>
+              <TextBlock x:Name="DetailTitle" TextWrapping="WrapWholeWords" IsTextSelectionEnabled="True"/>
+              <TextBlock x:Name="DetailMeta" Style="{StaticResource CaptionTextBlockStyle}"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+              <TextBlock Text="Erkannter Text" Style="{StaticResource CaptionTextBlockStyle}" Margin="0,6,0,0"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+              <TextBlock x:Name="DetailText" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="12"/>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
       </Border>
     </Grid>
   </Grid>

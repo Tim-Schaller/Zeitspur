@@ -2,13 +2,17 @@ using System.Globalization;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json;
 using Microsoft.UI;
-using Microsoft.UI.Windowing;
+using Microsoft.UI.Input;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Storage.Streams;
+using Windows.System;
 using Windows.UI;
 
 namespace Zeitspur.UI;
@@ -16,6 +20,7 @@ namespace Zeitspur.UI;
 /// <summary>
 /// Hauptfenster: ein Tag als Zeitstrahl. Oben die Ereignisse (Termine, Gespräche ...), darunter je Monitor eine
 /// Spur mit den Programmblöcken. Blöcke sind flach wie Termine im Kalender, Farbe steht nur für Daten.
+/// Rechts die Details zum gewählten Eintrag, oben in der Titelleiste die Suche über alle Tage.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -24,6 +29,7 @@ public sealed partial class MainWindow : Window
     private const double LaneHeight = 56;
     private const double LaneGap = 10;
     private const double Pad = 16;
+    private const int ThumbWidth = 720;
 
     // wie plugins.LANES in Zeitspur
     private static readonly string[] LaneOrder = ["Termine", "Gespräche", "Mails", "Mitteilungen", "Web", "Entwicklung", "PC", "Orte"];
@@ -34,7 +40,14 @@ public sealed partial class MainWindow : Window
     private DateOnly _day = DateOnly.FromDateTime(DateTime.Now);
     private JsonElement? _dayData;
     private bool _paused;
+
+    // Gewählter Eintrag und die Blöcke, in denen Einträge liegen (Eintrags-id -> Block)
+    private long? _entryId;
+    private long? _prevId, _nextId;
+    private readonly Dictionary<long, Border> _blockOfEntry = new();
+    private readonly List<long> _firstEntries = new();   // erster Eintrag je Block, nach Zeit - Einstieg per Tastatur
     private Border? _selected;
+    private int _loadToken;
 
     public MainWindow(Backend backend)
     {
@@ -42,19 +55,25 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1400, 820));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1440, 900));
         // Schließen versteckt nur - die Aufnahme läuft in Zeitspur weiter.
         AppWindow.Closing += (_, e) =>
         {
             e.Cancel = true;
             HideWindow();
         };
+        // Das Suchfeld liegt in der Titelleiste - dort muss es Klicks bekommen, statt das Fenster zu ziehen.
+        // Pfeiltasten auch dann, wenn ein Element sie schon verarbeitet hat (ScrollViewer, Knöpfe)
+        Root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnRootKeyDown), true);
+        SearchBox.SizeChanged += (_, _) => UpdateTitleBarRegions();
+        TitleBar.SizeChanged += (_, _) => UpdateTitleBarRegions();
     }
 
     public void ShowAndActivate()
     {
         AppWindow.Show();
         Activate();
+        TimelineScroll.Focus(FocusState.Programmatic);   // nicht das Suchfeld - sonst landen die Pfeiltasten dort
         _ = _backend.Notify("shown");
         _ = LoadDay();
         RefreshState();
@@ -64,6 +83,18 @@ public sealed partial class MainWindow : Window
     {
         AppWindow.Hide();
         _ = _backend.Notify("hidden");
+    }
+
+    private void UpdateTitleBarRegions()
+    {
+        if (SearchBox.XamlRoot is null) return;
+        double scale = SearchBox.XamlRoot.RasterizationScale;
+        var origin = SearchBox.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
+        var rect = new Windows.Graphics.RectInt32(
+            (int)(origin.X * scale), (int)(origin.Y * scale),
+            (int)(SearchBox.ActualWidth * scale), (int)(SearchBox.ActualHeight * scale));
+        InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
+            .SetRegionRects(NonClientRegionKind.Passthrough, [rect]);
     }
 
     // ------------------------------------------------------------------ Zustand der Aufnahme
@@ -103,19 +134,23 @@ public sealed partial class MainWindow : Window
 
     private async Task LoadDay()
     {
+        int token = ++_loadToken;
         var today = DateOnly.FromDateTime(DateTime.Now);
         NextDay.IsEnabled = _day < today;
         DayTitle.Text = _day == today ? "Heute, " + _day.ToString("d. MMMM yyyy", German)
                                       : _day.ToString("dddd, d. MMMM yyyy", German);
+        JsonElement? data;
         try
         {
-            _dayData = await _backend.Call("get_day", _day.ToString("yyyy-MM-dd"));
+            data = await _backend.Call("get_day", _day.ToString("yyyy-MM-dd"));
         }
         catch (BackendException ex)
         {
             DaySummary.Text = "Fehler: " + ex.Message;
-            _dayData = null;
+            data = null;
         }
+        if (token != _loadToken) return;   // inzwischen wurde ein anderer Tag gewählt
+        _dayData = data;
         Render();
     }
 
@@ -125,6 +160,8 @@ public sealed partial class MainWindow : Window
     private void Render()
     {
         Timeline.Children.Clear();
+        _blockOfEntry.Clear();
+        _firstEntries.Clear();
         _selected = null;
         if (_dayData is not { } day) return;
 
@@ -132,8 +169,9 @@ public sealed partial class MainWindow : Window
         var events = day.GetProperty("events");
         long total = day.GetProperty("total_entries").GetInt64();
         long active = day.GetProperty("active_ms").GetInt64();
+        int monitors = lanes.GetArrayLength();
         DaySummary.Text = total == 0 ? "Keine Aufnahmen"
-            : $"{FormatDuration(active)} aktiv · {total} Einträge · {lanes.GetArrayLength()} Monitor{(lanes.GetArrayLength() == 1 ? "" : "e")}";
+            : $"{FormatDuration(active)} aktiv · {total} Einträge · {monitors} Monitor{(monitors == 1 ? "" : "e")}";
         EmptyText.Visibility = total == 0 && events.GetArrayLength() == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (EmptyText.Visibility == Visibility.Visible) return;
 
@@ -151,7 +189,7 @@ public sealed partial class MainWindow : Window
         long to = Math.Min(dayStart + 24 * hour, dayStart + ((last - dayStart) + hour - 1) / hour * hour);
         if (to - from < 8 * hour) to = Math.Min(dayStart + 24 * hour, from + 8 * hour);
 
-        double width = TimelineHost.ActualWidth - LabelWidth - 2 * Pad;
+        double width = TimelineHost.ActualWidth - LabelWidth - 2 * Pad - 12;
         if (width < 100) return;
         double X(long ms) => LabelWidth + Pad + (ms - from) * width / (to - from);
 
@@ -166,9 +204,9 @@ public sealed partial class MainWindow : Window
             .ToList();
 
         double y = Pad;
-        // Stundenachse mit feinen Linien über die ganze Höhe
-        int laneCount = lanes.GetArrayLength() + eventLanes.Count;
+        int laneCount = monitors + eventLanes.Count;
         double bottom = y + AxisHeight + laneCount * (LaneHeight + LaneGap);
+        Timeline.Height = bottom + Pad;
         int step = (to - from) / hour > 12 ? 2 : 1;
         for (long t = from; t <= to; t += step * hour)
         {
@@ -181,8 +219,7 @@ public sealed partial class MainWindow : Window
 
         foreach (var group in eventLanes)
         {
-            AddLaneLabel(group.Key, y, secondary);
-            Timeline.Children.Add(Positioned(new Border { Width = width, Height = LaneHeight, CornerRadius = new CornerRadius(6), Background = laneFill }, LabelWidth + Pad, y));
+            AddLane(group.Key, y, width, secondary, laneFill);
             foreach (var ev in group)
             {
                 long s = ev.GetProperty("ts_start").GetInt64(), e = ev.GetProperty("ts_end").GetInt64();
@@ -194,10 +231,10 @@ public sealed partial class MainWindow : Window
             y += LaneHeight + LaneGap;
         }
 
+        var starts = new List<(long Start, long Id)>();
         foreach (var lane in lanes.EnumerateArray())
         {
-            AddLaneLabel($"Monitor {lane.GetProperty("monitor_id").GetInt32()}", y, secondary);
-            Timeline.Children.Add(Positioned(new Border { Width = width, Height = LaneHeight, CornerRadius = new CornerRadius(6), Background = laneFill }, LabelWidth + Pad, y));
+            AddLane($"Monitor {lane.GetProperty("monitor_id").GetInt32()}", y, width, secondary, laneFill);
             foreach (var b in lane.GetProperty("blocks").EnumerateArray())
             {
                 long s = b.GetProperty("ts_start").GetInt64(), e = b.GetProperty("ts_end").GetInt64();
@@ -208,11 +245,14 @@ public sealed partial class MainWindow : Window
                                       ParseColor(b.GetProperty("text_color").GetString(), Colors.White));
                 var title = b.GetProperty("window_title").GetString() ?? "";
                 ToolTipService.SetToolTip(block, $"{app}\n{title}\n{Time(s)} – {Time(e)}");
-                long entryId = b.GetProperty("id").GetInt64();
-                block.Tapped += (_, _) => Select(block, entryId, app, title, s, e);
+                long firstId = b.GetProperty("id").GetInt64();
+                foreach (var id in b.GetProperty("ids").EnumerateArray()) _blockOfEntry[id.GetInt64()] = block;
+                starts.Add((s, firstId));
+                block.Tapped += (_, _) => _ = ShowEntry(firstId);
             }
             y += LaneHeight + LaneGap;
         }
+        _firstEntries.AddRange(starts.OrderBy(x => x.Start).Select(x => x.Id));
 
         // Jetzt-Linie
         long now = DateTimeOffset.Now.ToUnixTimeMilliseconds();
@@ -221,12 +261,14 @@ public sealed partial class MainWindow : Window
             var accent = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
             Timeline.Children.Add(Positioned(new Rectangle { Width = 2, Height = bottom - Pad - AxisHeight + 4, Fill = accent }, X(now) - 1, Pad + AxisHeight - 4));
         }
+        if (_entryId is { } current) Highlight(current);
     }
 
-    private void AddLaneLabel(string text, double y, Brush brush)
+    private void AddLane(string text, double y, double width, Brush labelBrush, Brush fill)
     {
-        var label = new TextBlock { Text = text, FontSize = 12, Foreground = brush, Width = LabelWidth, TextTrimming = TextTrimming.CharacterEllipsis };
+        var label = new TextBlock { Text = text, FontSize = 12, Foreground = labelBrush, Width = LabelWidth, TextTrimming = TextTrimming.CharacterEllipsis };
         Timeline.Children.Add(Positioned(label, Pad, y + LaneHeight / 2 - 9));
+        Timeline.Children.Add(Positioned(new Border { Width = width, Height = LaneHeight, CornerRadius = new CornerRadius(6), Background = fill }, LabelWidth + Pad, y));
     }
 
     private Border MakeBlock(double x1, double x2, double y, double height, Color color, string text, Color textColor)
@@ -256,20 +298,58 @@ public sealed partial class MainWindow : Window
         return block;
     }
 
-    private async void Select(Border block, long entryId, string app, string title, long start, long end)
+    private void Highlight(long entryId)
     {
         if (_selected is not null) _selected.BorderThickness = new Thickness(0);
-        _selected = block;
-        block.BorderBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
-        block.BorderThickness = new Thickness(2);
+        _selected = _blockOfEntry.GetValueOrDefault(entryId);
+        if (_selected is null) return;
+        _selected.BorderBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        _selected.BorderThickness = new Thickness(2);
+    }
 
-        DetailHint.Visibility = Visibility.Collapsed;
-        DetailApp.Text = app;
-        DetailTitle.Text = title;
-        DetailTime.Text = $"{Time(start)} – {Time(end)} · {FormatDuration(end - start)}";
+    // ------------------------------------------------------------------ Details
+    private async Task ShowEntry(long entryId)
+    {
+        _entryId = entryId;
+        Highlight(entryId);
+        JsonElement entry;
         try
         {
-            var thumb = await _backend.Call("get_thumbnail", entryId, 640);
+            entry = await _backend.Call("get_entry", entryId);
+        }
+        catch (BackendException)
+        {
+            return;
+        }
+        if (_entryId != entryId || entry.ValueKind != JsonValueKind.Object) return;
+
+        // Blättern über die Tagesgrenze hinaus: dann wechselt auch der Zeitstrahl den Tag.
+        var date = DateOnly.ParseExact(entry.GetProperty("date").GetString()!, "yyyy-MM-dd");
+        if (date != _day)
+        {
+            _day = date;
+            await LoadDay();
+        }
+
+        _prevId = OptionalId(entry, "prev_id");
+        _nextId = OptionalId(entry, "next_id");
+        PrevEntry.IsEnabled = _prevId is not null;
+        NextEntry.IsEnabled = _nextId is not null;
+
+        var app = entry.GetProperty("process_name").GetString();
+        DetailApp.Text = string.IsNullOrEmpty(app) ? "Unbekannt" : app;
+        DetailTitle.Text = entry.GetProperty("window_title").GetString() ?? "";
+        DetailTime.Text = $"{entry.GetProperty("start_label").GetString()} – {entry.GetProperty("end_label").GetString()} · {entry.GetProperty("duration_label").GetString()}";
+        DetailMeta.Text = $"Monitor {entry.GetProperty("monitor_id").GetInt32()} · {entry.GetProperty("ocr_status_label").GetString()}";
+        var text = entry.TryGetProperty("ocr_text", out var t) ? t.GetString() : null;
+        DetailText.Text = string.IsNullOrWhiteSpace(text) ? "–" : text.Trim();
+        DetailHint.Visibility = Visibility.Collapsed;
+        DetailPanel.Visibility = Visibility.Visible;
+
+        try
+        {
+            var thumb = await _backend.Call("get_thumbnail", entryId, ThumbWidth);
+            if (_entryId != entryId) return;
             if (thumb.ValueKind != JsonValueKind.Object) { ThumbFrame.Visibility = Visibility.Collapsed; return; }
             var uri = thumb.GetProperty("data_uri").GetString() ?? "";
             var bytes = Convert.FromBase64String(uri[(uri.IndexOf(',') + 1)..]);
@@ -278,6 +358,7 @@ public sealed partial class MainWindow : Window
             stream.Seek(0);
             var image = new BitmapImage();
             await image.SetSourceAsync(stream);
+            if (_entryId != entryId) return;
             Thumb.Source = image;
             ThumbFrame.Visibility = Visibility.Visible;
         }
@@ -287,7 +368,132 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnPrevEntry(object sender, RoutedEventArgs e) => Step(-1);
+    private void OnNextEntry(object sender, RoutedEventArgs e) => Step(1);
+
+    private void Step(int direction)
+    {
+        if (_entryId is null)
+        {
+            // Noch nichts gewählt: → beginnt beim ersten, ← beim letzten Eintrag des Tages
+            if (_firstEntries.Count == 0) return;
+            _ = ShowEntry(direction > 0 ? _firstEntries[0] : _firstEntries[^1]);
+            return;
+        }
+        if ((direction > 0 ? _nextId : _prevId) is { } target) _ = ShowEntry(target);
+    }
+
+    private void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        // Pfeiltasten blättern nur, wenn kein Eingabefeld sie braucht
+        if (FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox or ListViewItem or ListView) return;
+        if (e.Key == VirtualKey.Right) { Step(1); e.Handled = true; }
+        else if (e.Key == VirtualKey.Left) { Step(-1); e.Handled = true; }
+        else if (e.Key == VirtualKey.Escape && SearchPanel.Visibility == Visibility.Visible) { CloseSearch(); e.Handled = true; }
+    }
+
+    // ------------------------------------------------------------------ Suche
+    private void OnFocusSearch(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        SearchBox.Focus(FocusState.Keyboard);
+        args.Handled = true;
+    }
+
+    private async void OnSearch(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        var query = args.QueryText.Trim();
+        if (query.Length == 0) { CloseSearch(); return; }
+        SearchPanel.Visibility = Visibility.Visible;
+        TimelineHost.Visibility = Visibility.Collapsed;
+        SearchTitle.Text = $"Suche nach „{query}“ …";
+        SearchResults.Items.Clear();
+        JsonElement hits;
+        try
+        {
+            hits = await _backend.Call("search", query, null, null, 200);
+        }
+        catch (BackendException ex)
+        {
+            SearchTitle.Text = "Suche fehlgeschlagen: " + ex.Message;
+            return;
+        }
+        int count = hits.GetArrayLength();
+        SearchTitle.Text = count switch
+        {
+            0 => $"Keine Treffer für „{query}“",
+            1 => $"Ein Treffer für „{query}“",
+            _ => $"{count} Treffer für „{query}“" + (count >= 200 ? " (die besten 200)" : ""),
+        };
+        string? lastDate = null;
+        foreach (var hit in hits.EnumerateArray().OrderByDescending(h => h.GetProperty("ts_start").GetInt64()))
+        {
+            var date = hit.GetProperty("date").GetString()!;
+            if (date != lastDate)
+            {
+                lastDate = date;
+                var d = DateOnly.ParseExact(date, "yyyy-MM-dd");
+                SearchResults.Items.Add(new ListViewItem
+                {
+                    Content = new TextBlock { Text = d.ToString("dddd, d. MMMM yyyy", German), Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+                    IsEnabled = false,
+                    Margin = new Thickness(0, 8, 0, 0),
+                });
+            }
+            SearchResults.Items.Add(new ListViewItem { Content = HitView(hit), Tag = hit.GetProperty("id").GetInt64() });
+        }
+    }
+
+    private static FrameworkElement HitView(JsonElement hit)
+    {
+        var app = hit.GetProperty("process_name").GetString();
+        var head = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        head.Inlines.Add(new Run { Text = hit.GetProperty("time_label").GetString() + "  ", FontWeight = FontWeights.SemiBold });
+        head.Inlines.Add(new Run { Text = (string.IsNullOrEmpty(app) ? "Unbekannt" : app) + " – " + hit.GetProperty("window_title").GetString() });
+        var snippet = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxLines = 2, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+        // Fundstellen markiert Zeitspur mit den Steuerzeichen 2 (Anfang) und 3 (Ende)
+        bool mark = false;
+        foreach (var part in (hit.GetProperty("snippet").GetString() ?? "").Split('\u0002', '\u0003'))
+        {
+            if (part.Length > 0)
+            {
+                var run = new Run { Text = part };
+                if (mark)
+                {
+                    run.FontWeight = FontWeights.Bold;
+                    run.Foreground = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+                }
+                snippet.Inlines.Add(run);
+            }
+            mark = !mark;
+        }
+        var panel = new StackPanel { Spacing = 2, Padding = new Thickness(0, 4, 0, 4) };
+        panel.Children.Add(head);
+        if (snippet.Inlines.Count > 0) panel.Children.Add(snippet);
+        return panel;
+    }
+
+    // Ein Treffer öffnet sich per Klick, mit der Eingabetaste oder per Bedienungshilfe (Auswahl)
+    private async void OnSearchResultSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (SearchResults.SelectedItem is not ListViewItem { Tag: long entryId }) return;
+        CloseSearch();
+        _entryId = null;
+        await ShowEntry(entryId);
+    }
+
+    private void OnCloseSearch(object sender, RoutedEventArgs e) => CloseSearch();
+
+    private void CloseSearch()
+    {
+        SearchPanel.Visibility = Visibility.Collapsed;
+        TimelineHost.Visibility = Visibility.Visible;
+        Render();
+    }
+
     // ------------------------------------------------------------------ Hilfen
+    private static long? OptionalId(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : null;
+
     private static FrameworkElement Positioned(FrameworkElement element, double x, double y)
     {
         Canvas.SetLeft(element, x);

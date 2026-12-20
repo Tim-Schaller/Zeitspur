@@ -15,7 +15,7 @@ import pystray
 from PIL import Image, ImageDraw
 from pystray import Menu, MenuItem
 
-from . import autostart, edition
+from . import autostart, edition, winnative
 from .capture import STATE_LABELS, CaptureState
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -163,6 +163,9 @@ class TrayIcon:
         app = self.app
         return [
             MenuItem("Zeitstrahl öffnen", lambda: app.show_window(), default=True),
+            # Native Oberfläche (Windows 1.0): Einstellungen und Plugins als eigene Fenster
+            MenuItem("Einstellungen …", lambda: winnative.show_settings(app), visible=lambda item: winnative.enabled()),
+            MenuItem("Plugins …", lambda: winnative.show_plugins(app), visible=lambda item: winnative.enabled()),
             MenuItem("Aufnahme pausieren", lambda: app.toggle_paused(), checked=lambda item: app.is_paused()),
             MenuItem("Aktuelle App ausschließen", self._exclude_current),
             MenuItem("Letzte 15 Minuten löschen", self._delete_recent),

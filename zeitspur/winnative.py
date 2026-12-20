@@ -6,11 +6,12 @@ Kindprozess erbt. Es gibt keinen benannten Kanal und keinen Port, über den ein 
 Protokoll: eine JSON-Nachricht je Zeile (UTF-8).
     Oberfläche -> Zeitspur:  {"id": 7, "method": "get_day", "args": ["2026-12-20"]}
     Zeitspur -> Oberfläche:  {"id": 7, "result": ...}   oder   {"id": 7, "error": "..."}
-    Zeitspur -> Oberfläche:  {"event": "show" | "hide" | "settings" | "plugins" | "state_changed" | "quit"}
+    Zeitspur -> Oberfläche:  {"event": "show" | "hide" | "setup" | "settings" | "plugins" | "state_changed" | "quit"}
 Erlaubt sind dieselben öffentlichen Bridge-Methoden, die pywebview der Webseite gibt (timeline_ui/bridge.py),
 dazu "ui_event" für Rückmeldungen des Fensters (shown, hidden).
 
-Vorerst nur zuschaltbar (Umgebungsvariable ZEITSPUR_WINUI=1): Ohne sie bleibt Windows bei der Webseite.
+Ist ZeitspurUI.exe vorhanden, nutzt Zeitspur unter Windows diese Oberfläche und braucht kein WebView2 mehr;
+ZEITSPUR_WEB_UI=1 erzwingt die Webseite (Rückfall, Fehlersuche).
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 EXE_NAME = "ZeitspurUI.exe"
-ENV_SWITCH = "ZEITSPUR_WINUI"
+ENV_WEB_UI = "ZEITSPUR_WEB_UI"     # wie am Mac: 1 = Webseite statt nativer Oberfläche
 UI_EVENT = "ui_event"
 MAX_LINE = 1 << 20          # längere Zeilen von der Oberfläche gelten als Fehler, nicht als Auftrag
 
@@ -50,7 +51,8 @@ def exe_path() -> Path | None:
 
 
 def enabled() -> bool:
-    return sys.platform == "win32" and os.environ.get(ENV_SWITCH) == "1" and exe_path() is not None
+    """Windows 1.0: die native Oberfläche, sobald ZeitspurUI.exe da ist. ZEITSPUR_WEB_UI=1 erzwingt die Webseite."""
+    return sys.platform == "win32" and os.environ.get(ENV_WEB_UI) != "1" and exe_path() is not None
 
 
 def bridge_methods(bridge: Any) -> set[str]:
@@ -152,19 +154,32 @@ class UiProcess:
         self._pool.shutdown(wait=False, cancel_futures=True)
 
 
-def show(app: "App") -> bool:
-    """Fenster zeigen; der Prozess startet beim ersten Mal (und neu, falls er beendet wurde)."""
+def _running(app: "App") -> "UiProcess | None":
+    """Der laufende Oberflächen-Prozess; startet ihn beim ersten Mal (und neu, falls er beendet wurde)."""
     global _ui
     with _lock:
         if _ui is None or not _ui.alive():
             exe = exe_path()
             if exe is None:
-                return False
+                return None
             log.info("Native Oberfläche startet: %s", exe)
             _ui = UiProcess(app, exe)
-        ui = _ui
+        return _ui
+
+
+def show(app: "App") -> bool:
+    """Zeitstrahl-Fenster zeigen."""
+    ui = _running(app)
+    if ui is None:
+        return False
     app._visible = True
     return ui.event("show")
+
+
+def show_setup(app: "App") -> bool:
+    """Ersteinrichtung zeigen (Assistent); nach dem Abschluss öffnet die Oberfläche selbst den Zeitstrahl."""
+    ui = _running(app)
+    return ui is not None and ui.event("setup")
 
 
 def show_settings(app: "App") -> bool:

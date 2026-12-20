@@ -22,16 +22,17 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
-def _prepare(folder: Path) -> None:
+def _prepare(folder: Path, first_run: bool = False) -> None:
     data = folder / "daten"
     data.mkdir(parents=True, exist_ok=True)
     for f in glob.glob(str(data / "zeitspur.db*")) + glob.glob(str(data / "key.bin")):
         os.remove(f)
     cfg = data / "config.yaml"
-    if not cfg.exists():   # sonst käme die Ersteinrichtung
+    if first_run:
+        cfg.unlink(missing_ok=True)   # ohne Konfiguration beginnt die Ersteinrichtung
+    elif not cfg.exists():   # sonst käme die Ersteinrichtung
         cfg.write_text(f"db_path: {(data / 'zeitspur.db').as_posix()}\n", encoding="utf-8")
     os.environ["ZEITSPUR_DATA_DIR"] = str(data)
-    os.environ["ZEITSPUR_WINUI"] = "1"
 
 
 def main() -> int:
@@ -39,8 +40,9 @@ def main() -> int:
     parser.add_argument("--ordner", type=Path, default=Path(tempfile.gettempdir()) / "zeitspur-testinstanz")
     parser.add_argument("--demo", type=int, metavar="TAGE", default=2)
     parser.add_argument("--dicht", action="store_true", help="ein dichter Tag auf drei Monitoren")
+    parser.add_argument("--ersteinrichtung", action="store_true", help="ohne Konfiguration starten (Assistent)")
     args, rest = parser.parse_known_args()
-    _prepare(args.ordner)
+    _prepare(args.ordner, first_run=args.ersteinrichtung)
 
     from mac_testinstanz import _seed_demo   # dieselben erfundenen Daten wie am Mac
     from zeitspur import autostart, service_main, winnative, winutil
@@ -50,21 +52,9 @@ def main() -> int:
         return 1
     winutil.message_box = lambda *a, **k: 7            # nie ein Dialog: "Nein"
     autostart.enable = autostart.disable = lambda: False   # die Testinstanz fasst den Autostart nicht an
-    _seed_demo(args.demo, dense=args.dicht)
-
-    # Ohne --show bleibt das Webseiten-Fenster versteckt; sobald Zeitspur bereit ist, geht die native Oberfläche auf.
-    from zeitspur.app import App
-
-    original = App.bootstrap
-
-    def bootstrap(self, *a, **k):
-        result = original(self, *a, **k)
-        self.ready.wait(60)
-        self.show_window()
-        return result
-
-    App.bootstrap = bootstrap
-    return service_main.main(rest)
+    if not args.ersteinrichtung:
+        _seed_demo(args.demo, dense=args.dicht)
+    return service_main.main(["--show", *rest])
 
 
 if __name__ == "__main__":

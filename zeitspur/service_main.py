@@ -13,6 +13,7 @@ import logging
 import logging.handlers
 import os
 import sys
+import threading
 from pathlib import Path
 
 from . import APP_NAME, __version__
@@ -131,7 +132,12 @@ def _run(args: argparse.Namespace) -> int:
         return 2
     # Ohne WebView2 bricht pywebview nicht ab, sondern weicht still auf den Internet-Explorer-Renderer aus -
     # darin laeuft der Zeitstrahl nicht. Deshalb vorher pruefen und klar sagen, was fehlt.
-    if winutil.IS_WINDOWS and not winutil.webview2_version():
+    win_native = False
+    if winutil.IS_WINDOWS:
+        from . import winnative
+
+        win_native = winnative.enabled()   # Windows 1.0: native Oberfläche, kein WebView2 nötig
+    if winutil.IS_WINDOWS and not win_native and not winutil.webview2_version():
         log.error("WebView2-Runtime nicht gefunden - Zeitspur startet nicht")
         offer_webview2_download()
         return 1
@@ -191,6 +197,23 @@ def _run(args: argparse.Namespace) -> int:
                 log.exception("GUI-Schleife abgebrochen")
                 winutil.message_box(f"Zeitspur konnte die Oberfläche nicht starten:\n{e}", flags=0x10)
                 return 1
+            finally:
+                app.shutdown()
+            return 0
+        if win_native:
+            from .app import App
+
+            # Windows mit nativer Oberfläche: ZeitspurUI.exe ist ein eigener Prozess (winnative). Hier läuft kein
+            # Fenster und kein Browser; der Hauptthread wartet nur, bis Zeitspur beendet wird.
+            app = App(cfg, data_dir, first_run=first_run, autostart=args.autostart)
+            app.win_native_show = show
+            app.native_splash = splash if show else None
+            threading.Thread(target=app.bootstrap, name="bootstrap", daemon=True).start()
+            try:
+                while not app.stop_event.wait(1.0):
+                    pass
+            except KeyboardInterrupt:
+                app.request_quit()
             finally:
                 app.shutdown()
             return 0

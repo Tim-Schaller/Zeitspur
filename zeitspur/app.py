@@ -104,6 +104,8 @@ class App:
 
     # service_main setzt es am Mac, wenn die native Oberfläche benutzt werden soll: True = gleich zeigen
     native_requested: bool | None = None
+    win_native_show: bool | None = None   # Windows mit nativer Oberfläche: beim Start zeigen?
+    native_splash = None
 
     def start_native_ui(self, show: bool) -> None:
         """Lädt die native Oberfläche im Hauptthread (SwiftUI/AppKit) und zeigt sie bei Bedarf."""
@@ -197,11 +199,17 @@ class App:
         in show() hat restore() mitverschluckt und ein minimiertes Fenster blieb unten.
         Mac: mit nativer Oberflaeche erscheint deren Fenster - die Webseite nur mit web=True (Einstellungen).
         """
-        if not web and sys.platform == "win32" and not getattr(self, "first_run", False):
+        if not web and sys.platform == "win32":
             from . import winnative
 
-            if winnative.enabled() and winnative.show(self):   # Windows 1.0: native Oberfläche (zuschaltbar)
-                return
+            if winnative.enabled():   # Windows 1.0: native Oberfläche - erst die Ersteinrichtung, dann der Zeitstrahl
+                shown = winnative.show_setup(self) if getattr(self, "first_run", False) else winnative.show(self)
+                splash = getattr(self, "native_splash", None)
+                if splash is not None:
+                    self.native_splash = None
+                    splash.close()
+                if shown:
+                    return
         if not web and getattr(self, "native", None) is not None:
             from . import macnative
 
@@ -297,6 +305,8 @@ class App:
                 log.info("Ersteinrichtung: warte auf Eingaben im Fenster")
                 if self.native_requested is not None:
                     self.start_native_ui(True)
+                if self.win_native_show is not None:
+                    self.show_window()          # Windows: Assistent der nativen Oberfläche
                 return
             if self.open_storage():
                 self.start_workers()
@@ -304,6 +314,8 @@ class App:
                 self._run_js("window.zeitspur && window.zeitspur.refresh()")
                 if self.native_requested is not None:
                     self.start_native_ui(self.native_requested)
+                if self.win_native_show:
+                    self.show_window()
             else:
                 self.request_quit()
         except Exception:

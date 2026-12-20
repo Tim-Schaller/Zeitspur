@@ -81,7 +81,7 @@
         <Grid>
           <Grid x:Name="TimelineHost" SizeChanged="OnTimelineSizeChanged">
             <ScrollViewer x:Name="TimelineScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          IsTabStop="True" AutomationProperties.Name="Zeitstrahl">
+                          IsTabStop="True" UseSystemFocusVisuals="False" AutomationProperties.Name="Zeitstrahl">
               <Canvas x:Name="Timeline" VerticalAlignment="Top"/>
             </ScrollViewer>
             <TextBlock x:Name="EmptyText" Text="Für diesen Tag gibt es keine Aufnahmen."

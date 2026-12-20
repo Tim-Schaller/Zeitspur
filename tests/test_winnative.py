@@ -67,15 +67,19 @@ def test_ui_event_setzt_sichtbarkeit():
     assert app._visible is False
 
 
-def test_enabled_nur_mit_schalter(monkeypatch, tmp_path):
+def test_enabled_ohne_schalter_und_mit_web_rueckfall(monkeypatch, tmp_path):
     exe = tmp_path / "ZeitspurUI.exe"
     exe.write_bytes(b"")
     monkeypatch.setattr(winnative, "exe_path", lambda: exe)
     monkeypatch.setattr(winnative.sys, "platform", "win32")
-    monkeypatch.delenv(winnative.ENV_SWITCH, raising=False)
-    assert winnative.enabled() is False            # ohne Schalter bleibt Windows bei der Webseite
-    monkeypatch.setenv(winnative.ENV_SWITCH, "1")
-    assert winnative.enabled() is True
+    monkeypatch.delenv(winnative.ENV_WEB_UI, raising=False)
+    assert winnative.enabled() is True             # Windows 1.0: native Oberfläche, sobald sie da ist
+    monkeypatch.setenv(winnative.ENV_WEB_UI, "1")
+    assert winnative.enabled() is False            # Rückfall auf die Webseite
+    monkeypatch.delenv(winnative.ENV_WEB_UI)
+    monkeypatch.setattr(winnative, "exe_path", lambda: None)
+    assert winnative.enabled() is False            # ohne gebaute Oberfläche die Webseite
+    monkeypatch.setattr(winnative, "exe_path", lambda: exe)
     monkeypatch.setattr(winnative.sys, "platform", "darwin")
     assert winnative.enabled() is False
 
@@ -135,7 +139,8 @@ def test_ui_prozess_beantwortet_auftraege_ueber_pipes(tmp_path):
     assert proc.returncode == 0
 
 
-@pytest.mark.parametrize("opener, event", [("show_settings", "settings"), ("show_plugins", "plugins")])
+@pytest.mark.parametrize("opener, event", [("show_settings", ["show", "settings"]), ("show_plugins", ["show", "plugins"]),
+                                           ("show_setup", ["setup"])])
 def test_fenster_oeffnen_startet_oberflaeche_und_schickt_ereignis(monkeypatch, tmp_path, opener, event):
     sent = []
 
@@ -155,6 +160,6 @@ def test_fenster_oeffnen_startet_oberflaeche_und_schickt_ereignis(monkeypatch, t
     monkeypatch.setattr(winnative, "UiProcess", FakeUi)
     app = _app()
     assert getattr(winnative, opener)(app) is True
-    assert sent == ["show", event]
-    assert app._visible is True
+    assert sent == event
+    assert app._visible is (event[0] == "show")
     monkeypatch.setattr(winnative, "_ui", None)

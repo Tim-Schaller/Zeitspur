@@ -19,6 +19,15 @@ def _isolated_data_dir(tmp_path, monkeypatch):
     return d
 
 
+@pytest.fixture(autouse=True)
+def _no_native_windows_ui(monkeypatch):
+    """Ob windows/ZeitspurUI gebaut ist, darf kein Testergebnis ändern: Tests sehen keine native Oberfläche.
+    Wer sie braucht (tests/test_winnative.py), setzt exe_path selbst."""
+    from zeitspur import winnative
+
+    monkeypatch.setattr(winnative, "exe_path", lambda: None)
+
+
 class MemoryKeychain:
     """Ersatz für den Mac-Schlüsselbund im Arbeitsspeicher (gleiche Schnittstelle wie mackeychain._SystemKeychain)."""
 

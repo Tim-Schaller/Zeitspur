@@ -9,6 +9,7 @@ public partial class App : Application
     private Backend? _backend;
     private SettingsWindow? _settings;
     private PluginsWindow? _plugins;
+    private SetupWindow? _setup;
 
     public App() => InitializeComponent();
 
@@ -48,6 +49,11 @@ public partial class App : Application
                 break;
             case "plugins":
                 OpenPlugins();
+                break;
+            case "setup":
+                // Ersteinrichtung; danach erscheint der Zeitstrahl
+                _setup ??= new SetupWindow(_backend!, () => _window?.ShowAndActivate());
+                _ = _setup.ShowAndLoad();
                 break;
             case "state_changed":
                 _window?.RefreshState();

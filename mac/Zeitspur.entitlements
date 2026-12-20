@@ -7,5 +7,13 @@
 	     einmal je Browser um Erlaubnis. Ohne sie würden private Fenster nicht mehr erkannt. -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- Plugin "Kalender (macOS)": Termine lesen (maccalendar.py). Mit Hardened Runtime ohne diese Berechtigung
+	     gar nicht möglich; macOS fragt den Nutzer zusätzlich einmal. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<!-- Plugins "Mac-Standort" und "WLAN-Netze": Standort, und nur damit gibt macOS den WLAN-Namen heraus
+	     (maclocation.py, macwifi.py). macOS fragt den Nutzer zusätzlich einmal. -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
 </dict>
 </plist>

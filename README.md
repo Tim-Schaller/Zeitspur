@@ -1207,10 +1207,44 @@ die Auswahl nicht bei ihm an.
 
 ### Plugins am Mac
 
-Verfügbar: Teams-Anrufe (Microsoft Graph), Kalender per ICS-Link, Git-Commits, GitHub, Standort-Historie
-(Dawarich) und der Langdock-Zugang. Plugins, die Windows-Schnittstellen brauchen (Outlook, Outlook-Mails,
-Teams-Gespräche lokal, Gespräche in allen Apps, Windows-Benachrichtigungen, Browser-Verlauf, PC-Zeiten,
-WLAN-Netze, Windows-Standort), blendet Zeitspur am Mac aus.
+Wie unter Windows: Teams-Anrufe (Microsoft Graph), Kalender per ICS-Link, Git-Commits, GitHub, Standort-Historie
+(Dawarich) und der Langdock-Zugang.
+
+Für die Plugins, die unter Windows Windows-Schnittstellen lesen, hat der Mac eigene Gegenstücke. Sie liefern
+dieselben Zeilen im Zeitstrahl und laufen in die Standort-Spur ein:
+
+| Plugin | Quelle am Mac | Freigabe von macOS |
+| --- | --- | --- |
+| Mac-Zeiten | Energie-Protokoll (`/var/log/powermanagement`) und Anmelde-Historie: Start, Aufklappen, Bildschirm aus, Ruhezustand, Herunterfahren – auch rückwirkend, etwa eine Woche | keine |
+| Kalender (macOS) | Kalender-App (EventKit): alle Konten aus den Internetaccounts | Kalender |
+| Gespräche in allen Apps, Teams-Gespräche (lokal) | Mikrofon je App (CoreAudio, macOS 14.4+), Kamera; Gegenüber aus dem Teams-Fenstertitel | keine (Zeitspur nimmt nichts auf) |
+| Browser-Verlauf | Safari, Edge, Chrome, Brave, Vivaldi, Arc, Opera, Firefox; ohne Besuche, die iCloud vom iPhone überträgt | Festplattenvollzugriff |
+| Mitteilungen (macOS) | Datenbank der Mitteilungszentrale | Festplattenvollzugriff |
+| Apple Mail | Index von Apple Mail: Posteingang und gesendete Mails aller dort eingerichteten Konten, ohne Mailtext | Festplattenvollzugriff |
+| Outlook-Mails (Microsoft 365) | Microsoft Graph mit eigener Anmeldung im Browser, nur `Mail.ReadBasic` (Betreff, Absender, Zeit – kein Mailtext, nur das eigene Postfach) | keine; einmal bei Microsoft anmelden |
+| WLAN-Netze | verbundenes WLAN (CoreWLAN), mitgeschrieben ab dem Hinzufügen | Ortungsdienste (sonst kein Netzname) |
+| Mac-Standort | Ortung von macOS (CoreLocation, WLAN-basiert, auf 100 m) | Ortungsdienste |
+
+Den Festplattenvollzugriff gibt man unter Systemeinstellungen › Datenschutz & Sicherheit › Festplattenvollzugriff;
+nach Kalender und Ortung fragt macOS beim Hinzufügen des Plugins selbst. Kalender und Ortung kann nur die
+installierte App bekommen – eine aus dem Quelltext gestartete Instanz meldet diese Plugins als nicht verfügbar.
+
+Das neue Outlook für Mac legt seine Mails in einem undokumentierten Format ab. „Outlook-Mails (Microsoft 365)“ fragt
+deshalb das Postfach direkt bei Microsoft ab. Dafür braucht es einmalig eine App-Registrierung, die in vielen
+Organisationen jeder Nutzer selbst anlegen darf – ohne Geheimnis und ohne Administrator-Zustimmung:
+
+1. [entra.microsoft.com](https://entra.microsoft.com) › App-Registrierungen › Neue Registrierung: Name „Zeitspur“,
+   „Nur Konten in diesem Organisationsverzeichnis“, Umleitungs-URI mit der Plattform „Öffentlicher Client/nativ
+   (mobil und Desktop)“ und der Adresse `http://localhost`.
+2. API-Berechtigungen › Berechtigung hinzufügen › Microsoft Graph › Delegierte Berechtigungen › `Mail.ReadBasic`.
+3. Anwendungs-ID und Verzeichnis-ID aus der Übersicht im Plugin eintragen, sichern, „Verbindung testen“ – der Browser
+   öffnet die Anmeldung.
+
+Zeitspur speichert danach nur das Anmelde-Token, verschlüsselt wie alle Zugangsdaten. Hat die Organisation das
+Zustimmen durch Nutzer abgeschaltet, meldet das Plugin, dass ein Administrator zustimmen muss.
+
+Weiter ausgeblendet ist nur der Outlook-Kalender über COM; Termine kommen am Mac aus „Kalender (macOS)“ oder per
+ICS-Link.
 
 ## Lizenz
 

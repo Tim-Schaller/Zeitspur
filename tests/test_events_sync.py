@@ -1,4 +1,5 @@
 """Synchronisierung der Ereignis-Plugins in die Datenbank (mit Fake-Quellen)."""
+import sys
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -173,6 +174,7 @@ def test_geschlossenes_outlook_ist_kein_fehler_und_behaelt_den_cache(storage, mo
     assert len(storage.events_between(T(0), T(23, 59))) == 1   # zwischengespeicherter Termin bleibt
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Klassisches Outlook über COM (am Mac: Microsoft 365)")
 def test_outlook_mails_bei_geschlossenem_outlook_uebersprungen(storage, monkeypatch):
     from zeitspur.outlook import OutlookNotRunning
     calls = []

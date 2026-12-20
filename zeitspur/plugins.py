@@ -1136,6 +1136,9 @@ def _registry(locations: bool) -> tuple[EventPlugin, ...]:
     ]
     if locations:
         plugins += [DawarichPlugin(), WindowsLocationPlugin()]
+    if sys.platform == "darwin":
+        from . import macplugins   # Mac-Gegenstuecke unter denselben Ids; unter Windows nie geladen
+        plugins = macplugins.substitute(plugins)
     return tuple(plugins)
 
 
@@ -1149,9 +1152,10 @@ WINDOWS_ONLY: frozenset[str] = frozenset({"outlook", "outlook_mail", "teams_loca
 
 
 def offered() -> tuple[EventPlugin, ...]:
-    """Die Plugins, die auf diesem Rechner angeboten werden (unter Windows alle)."""
+    """Die Plugins, die auf diesem Rechner angeboten werden (unter Windows alle). Am Mac auch die Gegenstuecke
+    von Windows-Plugins (macplugins.py, Attribut mac)."""
     if sys.platform == "darwin":
-        return tuple(p for p in PLUGINS if p.id not in WINDOWS_ONLY)
+        return tuple(p for p in PLUGINS if p.id not in WINDOWS_ONLY or getattr(p, "mac", False))
     return PLUGINS
 
 

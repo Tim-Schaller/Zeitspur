@@ -1,7 +1,10 @@
 """Teams-Gespraeche ohne Entra-App: Mikrofon-Nutzung (Windows) + Fenstertitel."""
 import json
+import sys
 import threading
 from datetime import datetime, timezone
+
+import pytest
 
 from zeitspur import plugins, teams_local
 from zeitspur.config import Config
@@ -189,6 +192,7 @@ def test_beobachter_takt(storage, monkeypatch):
     assert q.titel_gelesen == 1                               # pausiert: Titel nicht gelesen
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Mikrofon-Sperre aus der Registry von Windows")
 def test_beobachter_ueberspringt_gesperrtes_mikrofon(storage, monkeypatch):
     plugin = plugins.get("teams_local")
     rec = CallRecorder(lambda: [MicUsage("MSTeams", START, None)], lambda: [])

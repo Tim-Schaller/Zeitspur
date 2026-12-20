@@ -544,7 +544,8 @@ def test_ereignisse_der_neuen_plugins_mit_details():
          "ts_start": 1_790_000_000_000, "ts_end": 1_790_000_000_000,
          "extra": json.dumps({"app": "Teams", "text": "Kurze Frage", "intern": "nicht weitergeben"})}
     out = _fmt_event(e)
-    assert out["category"] == "Mitteilung" and out["source_label"] == "Windows-Benachrichtigungen"
+    label = "Mitteilungen (macOS)" if sys.platform == "darwin" else "Windows-Benachrichtigungen"
+    assert out["category"] == "Mitteilung" and out["source_label"] == label
     assert out["details"] == {"app": "Teams", "text": "Kurze Frage"}       # nur freigegebene Angaben
     web = _fmt_event({**e, "source": "browser_history", "category": "web",
                       "extra": json.dumps({"domains": {"github.com": 3}, "pages": [["10:15", "github.com", "x"]]})})

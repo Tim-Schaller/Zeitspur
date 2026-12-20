@@ -98,5 +98,15 @@ app = BUNDLE(
         # Rückfrage "Zeitspur möchte <Browser> steuern": nur um private Fenster zu erkennen (macbrowsers.py)
         "NSAppleEventsUsageDescription": "Zeitspur fragt Ihren Browser nur, welche Fenster privat sind, damit es "
                                          "diese Fenster schwärzen und ihren Titel nicht speichern kann.",
+        # Plugin "Kalender (macOS)" (maccalendar.py) - ohne diesen Text beendet macOS jeden Kalender-Zugriff
+        "NSCalendarsFullAccessUsageDescription": "Zeitspur zeigt Ihre Termine im Zeitstrahl neben Ihrer "
+                                                 "Bildschirmarbeit. Die Termine bleiben verschlüsselt auf diesem Mac.",
+        # Plugins "Mac-Standort" und "WLAN-Netze" (maclocation.py, macwifi.py): ohne Standort-Freigabe gibt macOS
+        # auch den Namen des WLANs nicht heraus
+        "NSLocationUsageDescription": "Zeitspur zeigt im Zeitstrahl, wo Sie waren – anhand des Standorts und des "
+                                      "verbundenen WLANs. Die Daten bleiben verschlüsselt auf diesem Mac.",
+        "NSLocationWhenInUseUsageDescription": "Zeitspur zeigt im Zeitstrahl, wo Sie waren – anhand des Standorts "
+                                               "und des verbundenen WLANs. Die Daten bleiben verschlüsselt auf "
+                                               "diesem Mac.",
     },
 )

@@ -117,6 +117,7 @@ def test_windows_erlaubt_den_zugriff_nicht(monkeypatch):
     assert "Administrator" in windows_location.access_reason()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Beschreibung des Windows-Plugins")
 def test_plugin_beschreibung_und_einstellungen():
     p = plugins.get("windows_location")
     assert p.observes and p.lane == "Orte" and p.category == "Orte"

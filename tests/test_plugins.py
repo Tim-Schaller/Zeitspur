@@ -1,4 +1,6 @@
 """Plugin-System: Registry, Selbstbeschreibung, Migration alter Konfigurationen, Hinzufuegen/Entfernen."""
+import sys
+
 import pytest
 import yaml
 
@@ -15,6 +17,7 @@ def _ereignis(ext_id: str, ts: int) -> dict:
 
 # --------------------------------------------------------------------------- Registry
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Am Mac stehen Gegenstuecke in der Liste (test_mac_plugins)")
 def test_plugin_ids_sind_stabil():
     """Die Id ist zugleich die source in calendar_events - eine Umbenennung liesse Daten verwaisen."""
     assert [p.id for p in plugins.PLUGINS] == [

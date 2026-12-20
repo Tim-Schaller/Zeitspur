@@ -340,9 +340,10 @@ def test_plugin_bridge_methods_delegate(bridge):
     bridge.add_plugin("dawarich")
     assert bridge.get_state()["installed_plugins"] == ["dawarich"]
     listed = {p["id"]: p for p in bridge.list_plugins()}
+    mac_only = {"mac_calendar", "mac_mail"} if sys.platform == "darwin" else set()   # Mac: eigene Quelle neben den Gegenstuecken
     assert set(listed) == {"outlook", "teams", "teams_local", "ics", "outlook_mail", "calls_local", "notifications",
                            "browser_history", "git", "github", "pc_times", "wifi", "langdock", "dawarich",
-                           "windows_location"}
+                           "windows_location"} | mac_only
     assert listed["dawarich"]["installed"] and not listed["teams"]["installed"]
     assert [f["key"] for f in listed["teams"]["setting_fields"]] == ["teams_user_id", "teams_user_names"]
     assert [f["kind"] for f in listed["dawarich"]["credential_fields"]] == ["text", "secret"]

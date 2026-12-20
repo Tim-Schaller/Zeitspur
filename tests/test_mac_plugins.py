@@ -8,7 +8,10 @@ from zeitspur.config import Config
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Mac-Plugins")
 
-MAC_PLUGINS = {"teams", "ics", "git", "github", "langdock", "dawarich"}
+MAC_PLUGINS = {"teams", "ics", "git", "github", "langdock", "dawarich", "mac_calendar", "mac_mail"}
+# Windows-Ids, die am Mac ein eigenes Gegenstück haben (macplugins.py)
+MAC_COUNTERPARTS = {"pc_times", "browser_history", "calls_local", "teams_local", "wifi", "windows_location",
+                    "notifications", "outlook_mail"}
 REAL_WINDOWS_ONLY = frozenset({"outlook", "outlook_mail", "teams_local", "calls_local", "notifications",
                                "browser_history", "pc_times", "wifi", "windows_location"})
 
@@ -20,13 +23,32 @@ def mac_filter(monkeypatch):
 
 def test_angeboten_werden_nur_mac_taugliche_plugins():
     offered = {p.id for p in plugins.offered()}
-    assert offered == MAC_PLUGINS & {p.id for p in plugins.PLUGINS}
-    assert not offered & REAL_WINDOWS_ONLY
+    assert offered == (MAC_PLUGINS | MAC_COUNTERPARTS) & {p.id for p in plugins.PLUGINS}
+    assert offered & REAL_WINDOWS_ONLY == MAC_COUNTERPARTS
+
+
+def test_plugin_ids_am_mac_sind_stabil():
+    """Wie test_plugins.test_plugin_ids_sind_stabil: dieselben Ids wie unter Windows, dazu der Mac-Kalender."""
+    assert [p.id for p in plugins.PLUGINS] == [
+        "outlook", "mac_calendar", "teams", "teams_local", "ics", "outlook_mail", "mac_mail", "calls_local",
+        "notifications",
+        "browser_history", "git", "github", "pc_times", "wifi", "langdock", "dawarich", "windows_location"]
+
+
+def test_gegenstuecke_ersetzen_die_windows_plugins_an_ihrer_stelle():
+    """Dieselbe Id, dieselbe Zeile im Zeitstrahl - aber die Mac-Klasse, nie die Windows-Klasse."""
+    from zeitspur import macplugins
+
+    for pid in MAC_COUNTERPARTS:
+        p = plugins.get(pid)
+        assert isinstance(p, macplugins.COUNTERPARTS[pid]) and p.mac
+        assert p.lane == plugins.display(pid)["lane"]
+    assert [p.id for p in plugins.PLUGINS] == [p.id for p in plugins._registry(True)]
 
 
 def test_windows_plugins_in_der_konfiguration_werden_ignoriert():
-    cfg = Config(installed_plugins=["outlook", "ics", "teams_local", "git"])
-    assert [p.id for p in plugins.installed(cfg)] == ["ics", "git"]
+    cfg = Config(installed_plugins=["outlook", "ics", "git", "pc_times"])
+    assert [p.id for p in plugins.installed(cfg)] == ["ics", "git", "pc_times"]
 
 
 def test_angebotene_plugins_lassen_sich_beschreiben_ohne_windows_module():
@@ -62,7 +84,7 @@ def test_ersteinrichtung_nimmt_keine_windows_plugins(monkeypatch):
     bridge = Bridge.__new__(Bridge)
     bridge._app = FakeApp()
     monkeypatch.setattr(Bridge, "get_state", lambda self: {})
-    bridge.complete_setup({"installed_plugins": ["outlook", "ics", "wifi", "git"]})
+    bridge.complete_setup({"installed_plugins": ["outlook", "ics", "git"]})
     assert captured["plugins"] == ["ics", "git"]
 
 

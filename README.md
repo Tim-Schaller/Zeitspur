@@ -1088,6 +1088,7 @@ uv venv --python 3.13 .venv
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 .venv/bin/python -m pytest -q            # Tests
 ./build_mac.sh                           # Tests, Programmsymbol, PyInstaller, Signatur -> dist/Zeitspur.app
+./build_mac.sh --release                 # zum Weitergeben -> dist/Zeitspur-<Version>.dmg (siehe Weitergeben)
 ```
 
 macOS merkt sich die Freigabe für Bildschirmaufnahmen und den Zugriff auf den Schlüsselbund-Eintrag anhand der
@@ -1114,6 +1115,48 @@ Schlüsselbund-Eintrag „Zeitspur“ bindet macOS bei Zertifikaten ohne Apple-T
 Nach jeder geänderten Fassung fragt macOS deshalb einmal nach dem Anmeldepasswort – „Immer erlauben“ wählen. Ganz
 ohne Rückfrage geht es erst mit einem Zertifikat mit Team-ID (Apple-Entwicklerkonto, auch das kostenlose „Personal
 Team“ in Xcode).
+
+Builds mit Team-Zertifikat laufen mit „Hardened Runtime“, der strengeren Absicherung, die Apple für die
+Notarisierung verlangt. So fällt ein Problem damit schon im Alltag auf und nicht erst beim Weitergeben. Die einzige
+Ausnahme, die Zeitspur dafür braucht, steht in `mac/Zeitspur.entitlements`: Browser fragen zu dürfen, welche
+Fenster privat sind.
+
+### Weitergeben
+
+`./build_mac.sh --release` baut eine Fassung, die andere herunterladen und per Doppelklick öffnen können: signiert
+mit „Developer ID“, von Apple auf Schadsoftware geprüft (notarisiert) und verpackt als Disk-Image
+`dist/Zeitspur-<Version>.dmg`. Hochgeladen oder veröffentlicht wird dabei nichts.
+
+Einmalig einrichten (bezahltes Apple-Entwicklerkonto):
+
+1. Xcode → Einstellungen → Accounts → Team wählen → **Manage Certificates …** → **+** → **Developer ID
+   Application**.
+2. Auf [appleid.apple.com](https://appleid.apple.com) unter „Anmeldung und Sicherheit“ ein **App-spezifisches
+   Passwort** erstellen und einmal hinterlegen:
+
+   ```bash
+   xcrun notarytool store-credentials zeitspur-notary --apple-id <Apple-ID> --team-id <Team-ID>
+   ```
+
+   notarytool fragt das Passwort ab und legt es im Schlüsselbund ab, nie in einer Datei. Die Team-ID steht auf
+   [developer.apple.com](https://developer.apple.com/account) unter „Membership details“. Ein anderer Profilname
+   geht über `ZEITSPUR_NOTARY_PROFILE`.
+
+`--release` prüft zuerst, ob Zertifikat und Notarisierungs-Zugang da sind. Es baut nur aus einem committeten Stand
+und immer mit Tests, damit das Disk-Image genau dem Quellcode im Repo entspricht. Danach wird die App notarisiert,
+der Nachweis angeheftet (Gatekeeper erkennt sie dann auch ohne Netz als geprüft), das Disk-Image gebaut und
+ebenfalls notarisiert. Das dauert meist wenige Minuten je Schritt. Am Ende steht die SHA-256-Prüfsumme für die
+Release-Seite.
+
+Datenschutz: Jede Signatur enthält den Namen des Zertifikatsinhabers und die Team-ID, daran erkennt macOS, von wem
+die App stammt. Persönliche Build-Pfade (Benutzername, Ordnernamen) entfernt das Skript aus den Swift-Teilen. Vor
+dem Abschluss bricht jeder Build ab, wenn noch ein Pfad aus dem eigenen Heimordner im Paket steht.
+
+Nutzer der fertigen Fassung brauchen kein Apple-Konto: Disk-Image öffnen, Zeitspur in „Programme“ ziehen, starten,
+die Bildschirmaufnahme einmal freigeben. Eine Passwortabfrage für den Schlüsselbund gibt es nicht, denn den
+Schlüssel legt Zeitspur selbst an. Updates mit derselben Signatur behalten alle Freigaben. Wer bisher einen
+eigenen Build benutzt hat, gibt beim Wechsel auf die fertige Fassung einmal die Bildschirmaufnahme neu frei und
+bestätigt einmal den Schlüsselbund-Zugriff.
 
 ### Einrichten
 

@@ -566,15 +566,17 @@ def test_spielpause_laesst_sich_abschalten(storage, monkeypatch):
     assert loop.state == CaptureState.RECORDING and len(storage.entries_between(0, 10 ** 15)) == 2
 
 
-def test_ohne_zweistufige_aufnahme_keine_spielerkennung(storage, monkeypatch):
-    """Die einstufige Aufnahme (Windows) prüft nie auf Spiele - dort ändert sich nichts."""
-    from zeitspur import macgames
+def test_windows_spielpause_auch_bei_einstufiger_aufnahme(storage, monkeypatch):
+    """Windows 1.0: die einstufige Aufnahme fragt wingames - ist ein Spiel vorn, wird nichts aufgenommen."""
+    from zeitspur import capture, wingames
 
     loop, screens, clock = _two_stage(storage, monkeypatch)
     monkeypatch.setattr(loop, "TWO_STAGE", False)
-    monkeypatch.setattr(loop, "_capture_all", lambda fg, now_ms: None)
-    monkeypatch.setattr(macgames, "is_game", lambda fg: pytest.fail("Spielerkennung nur am Mac"))
+    monkeypatch.setattr(capture.sys, "platform", "win32")
+    monkeypatch.setattr(loop, "_capture_all", lambda fg, now_ms: pytest.fail("im Spiel keine Aufnahme"))
+    monkeypatch.setattr(wingames, "is_game", lambda fg: True)
     loop.tick()
+    assert loop.state == CaptureState.GAME
 
 
 def test_spielpause_in_einstellungen_und_menueleiste():

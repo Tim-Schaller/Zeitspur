@@ -56,7 +56,7 @@ class Config:
     ocr_queue_max: int = 20              # maximale Anzahl wartender OCR-Jobs im Speicher
     ocr_throttle: float = 2.0            # nach jedem OCR-Job so viele Male dessen Dauer pausieren (0 = ungedrosselt)
     ocr_pause_on_battery: bool = True    # im Akkubetrieb keine OCR; wird nachgeholt, sobald das Netzteil dran ist
-    pause_while_gaming: bool = True      # nur Mac: keine Aufnahme, solange ein Spiel die vorderste App ist
+    pause_while_gaming: bool = True      # keine Aufnahme, solange ein Spiel die vorderste App ist
     record_only_in_focus: bool = False   # nur Mac: nur aufnehmen, solange ein Fokus die Aufnahme erlaubt
     max_db_size_gb: float = 20.0         # aelteste Tage werden geloescht, wenn die DB groesser wird
     min_free_disk_gb: float = 2.0        # Aufnahme pausiert, wenn weniger frei ist

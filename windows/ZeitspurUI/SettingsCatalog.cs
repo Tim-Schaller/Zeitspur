@@ -57,6 +57,8 @@ public static class SettingsCatalog
             [
                 new("idle_pause_minutes", "Pause ohne Eingaben nach (Minuten)", FieldKind.Integer,
                     "Ohne Maus und Tastatur pausiert die Aufnahme von selbst.", 1, 240),
+                new("pause_while_gaming", "Beim Spielen pausieren", FieldKind.Bool,
+                    "Solange ein Spiel vorn ist, nimmt Zeitspur nichts auf – kein Speicherplatz für Spielbilder, keine Rechenzeit, die dem Spiel fehlt."),
                 new("min_free_disk_gb", "Pause unter freiem Speicher (GB)", FieldKind.Number, Min: 0, Max: 10000, Step: 0.5),
             ]),
         ]),

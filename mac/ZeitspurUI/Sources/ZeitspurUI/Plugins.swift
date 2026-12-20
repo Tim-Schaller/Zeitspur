@@ -167,6 +167,30 @@ struct PluginIcon: View {
     }
 }
 
+extension PluginInfo {
+    /// Symbol fürs Plugin-Menü der Symbolleiste: dieselbe zart getönte Kachel wie PluginIcon, bei einem Problem
+    /// mit orangem Warnzeichen in der Ecke.
+    func menuImage(size: CGFloat = 20) -> NSImage {
+        let tint = NSColor(hex: color).withAlphaComponent(0.22)
+        let emoji = NSAttributedString(string: icon, attributes: [.font: NSFont.systemFont(ofSize: size * 0.6)])
+        let warning = problem == nil ? nil : NSImage(systemSymbolName: "exclamationmark.circle.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.white, .systemOrange]))
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            tint.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: size * 0.24, yRadius: size * 0.24).fill()
+            let textSize = emoji.size()
+            emoji.draw(at: NSPoint(x: rect.midX - textSize.width / 2, y: rect.midY - textSize.height / 2))
+            if let warning {
+                let badge = size * 0.5
+                warning.draw(in: NSRect(x: rect.maxX - badge, y: rect.minY, width: badge, height: badge))
+            }
+            return true
+        }
+        image.accessibilityDescription = problem
+        return image
+    }
+}
+
 // MARK: - Details
 
 struct PluginDetail: View {

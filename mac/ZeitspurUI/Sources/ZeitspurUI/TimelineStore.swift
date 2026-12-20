@@ -12,7 +12,7 @@ final class TimelineStore {
     var day: Day?
     var dayKey: String = TimelineStore.isoDay(Date())
     var days: [String] = []
-    /// Hinzugefügte Plugins für die Seitenleiste (Name, Symbol, Problem).
+    /// Hinzugefügte Plugins für das Plugin-Menü der Symbolleiste (Name, Symbol, Problem).
     var plugins: [PluginInfo] = []
     var selectedBlock: Block?
     var selectedEvent: DayEvent?

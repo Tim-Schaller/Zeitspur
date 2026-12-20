@@ -7,12 +7,14 @@ import SwiftUI
 /// Symbolleiste, schwebende Seitenleiste, Inhalt läuft unter dem Glas durch). Die Inhalte sind SwiftUI.
 @MainActor
 final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearchFieldDelegate, NSWindowDelegate,
-    NSMenuItemValidation {
+    NSMenuItemValidation, NSMenuDelegate {
     let store: TimelineStore
     private let split = NSSplitViewController()
     private var inspectorItem: NSSplitViewItem!
     private weak var dayControl: NSSegmentedControl?
     private weak var pauseItem: NSToolbarItem?
+    private weak var pluginsItem: NSMenuToolbarItem?
+    private var pluginsMenuOpen = false
     private weak var searchItem: NSSearchToolbarItem?
     var onHide: (() -> Void)?
     private var handledInspectorRequests = 0
@@ -101,6 +103,10 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
         pauseItem?.label = paused ? "Fortsetzen" : "Pause"
         pauseItem?.toolTip = paused ? "Aufnahme fortsetzen" : "Aufnahme pausieren"
         pauseItem?.isEnabled = store.state?.ready == true
+        let problems = store.plugins.filter { $0.problem != nil }.count
+        pluginsItem?.badge = problems > 0 ? .indicator : nil
+        pluginsItem?.toolTip = problems == 0 ? "Plugins: Termine, Gespräche, Orte, Verlauf …"
+            : problems == 1 ? "Bei einem Plugin fehlt etwas" : "Bei \(problems) Plugins fehlt etwas"
         if store.inspectorRequests != handledInspectorRequests {
             handledInspectorRequests = store.inspectorRequests
             if inspectorItem.isCollapsed { inspectorItem.animator().isCollapsed = false }
@@ -148,13 +154,18 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
             pauseItem = item
             return item
         case ID.plugins:
-            let item = NSToolbarItem(itemIdentifier: id)
+            // Aufklappmenü statt Liste in der Seitenleiste: die hinzugefügten Plugins, ein Klick öffnet eins im
+            // Plugin-Fenster. Befüllt wird es beim Aufklappen (menuNeedsUpdate), dazwischen kostet es nichts.
+            let item = NSMenuToolbarItem(itemIdentifier: id)
             item.image = NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: "Plugins")
             item.label = "Plugins"
             item.toolTip = "Plugins: Termine, Gespräche, Orte, Verlauf …"
-            item.target = self
-            item.action = #selector(openPlugins)
-            item.isBordered = true
+            item.showsIndicator = false
+            let menu = NSMenu(title: "Plugins")
+            menu.delegate = self
+            fillPluginsMenu(menu)
+            item.menu = menu
+            pluginsItem = item
             return item
         case ID.more:
             let item = NSMenuToolbarItem(itemIdentifier: id)
@@ -163,6 +174,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
             item.toolTip = "Plugins und Einstellungen"
             item.showsIndicator = false
             let menu = NSMenu()
+            menu.addItem(Self.titleItem())
             menu.addItem(withTitle: "Plugins …", action: #selector(openPlugins), keyEquivalent: "").target = self
             let settings = menu.addItem(withTitle: "Einstellungen …", action: #selector(openSettings), keyEquivalent: ",")
             settings.target = self
@@ -194,6 +206,72 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSSearc
 
     @objc private func openPlugins() { ZSUIController.shared.showPlugins() }
     @objc private func openSettings() { ZSUIController.shared.showSettings() }
+
+    @objc private func openPlugin(_ sender: NSMenuItem) {
+        ZSUIController.shared.showPlugins(selecting: sender.representedObject as? String)
+    }
+
+    // MARK: Plugin-Menü
+
+    /// Menüs in der Symbolleiste verhalten sich wie Pull-down-Knöpfe: AppKit nimmt den ersten Eintrag als Titel
+    /// und blendet ihn aus, sobald das Menü neu befüllt wird. Deshalb steht vorne ein leerer, versteckter Eintrag.
+    private static func titleItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        item.isHidden = true
+        return item
+    }
+
+    private func fillPluginsMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menu.addItem(Self.titleItem())
+        let plugins = store.plugins
+        if plugins.isEmpty {
+            let empty = NSMenuItem(title: "Noch keine Plugins hinzugefügt", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            menu.addItem(empty)
+        }
+        for plugin in plugins {
+            let item = NSMenuItem(title: plugin.name, action: #selector(openPlugin(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = plugin.id
+            item.image = plugin.menuImage()
+            if let problem = plugin.problem {
+                item.subtitle = problem
+                item.toolTip = problem
+            }
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let manage = menu.addItem(withTitle: plugins.isEmpty ? "Plugins hinzufügen …" : "Plugins verwalten …",
+                                  action: #selector(openPlugins), keyEquivalent: "")
+        manage.target = self
+        manage.image = NSImage(systemSymbolName: plugins.isEmpty ? "plus" : "slider.horizontal.3", accessibilityDescription: nil)
+    }
+
+    /// Was das Menü zeigt - ändert sich das beim Nachladen nicht, bleibt das offene Menü unangetastet.
+    private var pluginsSignature: [String] {
+        store.plugins.map { "\($0.id)\u{1F}\($0.name)\u{1F}\($0.problem ?? "")\u{1F}\($0.icon)" }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        fillPluginsMenu(menu)
+    }
+
+    /// Beim Aufklappen einmal den Stand der Plugins nachfragen (nur auf Klick, kein Takt) und das offene Menü
+    /// angleichen, falls inzwischen etwas fehlt oder wieder geht.
+    func menuWillOpen(_ menu: NSMenu) {
+        pluginsMenuOpen = true
+        let before = pluginsSignature
+        Task { [weak self] in
+            guard let self else { return }
+            await store.loadPlugins()
+            if pluginsMenuOpen, pluginsSignature != before { fillPluginsMenu(menu) }
+        }
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        pluginsMenuOpen = false
+    }
 
     func controlTextDidChange(_ obj: Notification) {
         guard let field = obj.object as? NSSearchField else { return }

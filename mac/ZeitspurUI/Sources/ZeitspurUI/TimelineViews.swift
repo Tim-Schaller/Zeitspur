@@ -25,28 +25,6 @@ struct SidebarView: View {
                 RecordingStatusRow(store: store)
                     .selectionDisabled()
             }
-            Section("Plugins") {
-                ForEach(store.plugins) { plugin in
-                    HStack(spacing: 8) {
-                        PluginIcon(plugin: plugin, size: 20)
-                        Text(plugin.name).lineLimit(1)
-                        Spacer()
-                        if plugin.problem != nil {
-                            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
-                                .help(plugin.problem ?? "")
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { ZSUIController.shared.showPlugins(selecting: plugin.id) }
-                    .selectionDisabled()
-                }
-                Button { ZSUIController.shared.showPlugins(selecting: nil) } label: {
-                    Label("Plugins hinzufügen …", systemImage: "plus.circle")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .selectionDisabled()
-            }
             Section("Tage") {
                 ForEach(dayKeys, id: \.self) { key in
                     Label(TimelineStore.title(for: key), systemImage: key == TimelineStore.isoDay(Date()) ? "clock.fill" : "calendar")

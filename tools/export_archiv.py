@@ -46,7 +46,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{target} existiert schon - bitte anderen Namen waehlen.", file=sys.stderr)
         return 2
 
-    pw = getpass.getpass("Passwort fuer das Archiv: ")
+    # Ziel VOR der Passwortabfrage pruefen: ein nicht vorhandenes Laufwerk soll nicht erst danach auffallen
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        print(f"Der Zielordner {target.parent} ist nicht erreichbar ({e.strerror or e}).", file=sys.stderr)
+        return 2
+    pw = getpass.getpass("Passwort fuer das Archiv (mindestens 8 Zeichen): ")
     if pw != getpass.getpass("Passwort wiederholen: "):
         print("Die Passwoerter stimmen nicht ueberein.", file=sys.stderr)
         return 2
@@ -55,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         archive.create_archive(db_path=db_path, key=key, config_path=config.config_path(), target=target, password=pw,
                                schema_version=SCHEMA_VERSION, progress=_progress,
                                work_dir=Path(args.work_dir) if args.work_dir else None)
-    except archive.ArchiveError as e:
+    except (archive.ArchiveError, OSError) as e:
         print(f"\nFehler: {e}", file=sys.stderr)
         return 1
     print(f"\nFertig: {target} ({target.stat().st_size / 1_048_576:,.0f} MB)")

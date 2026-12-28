@@ -58,8 +58,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--autostart", action="store_true", help="Start ueber Autostart (versteckt, verzoegerte Aufnahme)")
     p.add_argument("--debug", action="store_true", help="Debug-Logging und DevTools")
     p.add_argument("--version", action="store_true")
+    p.add_argument("--after-pid", type=int, default=0,
+                   help="erst starten, wenn dieser Prozess beendet ist (Neustart nach dem Einspielen eines Umzugsarchivs)")
     p.add_argument("--mcp", action="store_true", help="als MCP-Server (stdio) laufen, weitere Argumente gehen an den MCP-Server")
     return p.parse_args(argv)
+
+
+def _wait_for_exit(pid: int, timeout_s: float = 60.0) -> None:
+    """Wartet, bis der alte Prozess weg ist - sonst haelt er noch die Einzelinstanz und der Neustart verpufft."""
+    import time
+
+    try:
+        import psutil
+    except ImportError:  # pragma: no cover
+        time.sleep(5)
+        return
+    deadline = time.monotonic() + timeout_s
+    while psutil.pid_exists(pid) and time.monotonic() < deadline:
+        time.sleep(0.25)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -86,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.quit:
         return 0 if winutil.signal_event(winutil.EVENT_QUIT) else 1
 
+    if args.after_pid:
+        _wait_for_exit(args.after_pid)
     instance = winutil.SingleInstance()
     if not instance.acquire():
         # Bereits aktiv: Fenster der laufenden Instanz anzeigen

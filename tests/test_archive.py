@@ -168,3 +168,95 @@ def test_import_neueres_schema_wird_abgelehnt(storage, key, tmp_path, fresh):
     with pytest.raises(archive.ArchiveError, match="neueren"):
         archive.import_archive(target, PW, fresh)
     assert not (fresh / "zeitspur.db").exists()
+
+
+# --------------------------------------------------------------------------- vorbereiteter Import (laufende App)
+
+def test_stage_import_aendert_datenordner_nicht_und_laesst_keinen_klartext_schluessel(packed, fresh):
+    fresh.mkdir()
+    (fresh / "zeitspur.db").write_bytes(b"alte datenbank")
+    m = archive.stage_import(packed, PW, fresh)
+    assert m["entries"] == 5
+    assert (fresh / "zeitspur.db").read_bytes() == b"alte datenbank"
+    pend = fresh / archive.PENDING_DIR
+    assert not (pend / archive.KEY_NAME).exists()                     # kein key.hex im Klartext
+    assert key_hex_nirgends(pend)
+    assert archive.pending_import(fresh)["entries"] == 5
+
+
+def key_hex_nirgends(folder):
+    """Der Schluessel darf nur verpackt (key.bin.new) vorliegen, nirgends als Hex-Text."""
+    for f in folder.iterdir():
+        if f.name == "zeitspur.db":
+            continue
+        data = f.read_bytes()
+        if len(data) == 64 and all(c in b"0123456789abcdef" for c in data):
+            return False
+    return True
+
+
+def test_apply_pending_spielt_ein_und_sichert_vorhandenes(packed, fresh):
+    fresh.mkdir()
+    (fresh / "zeitspur.db").write_bytes(b"alte datenbank")
+    (fresh / "key.bin").write_bytes(b"alter schluessel")
+    archive.stage_import(packed, PW, fresh)
+    m = archive.apply_pending_import(fresh)
+    assert m["entries"] == 5 and m["backup"]
+    assert (fresh / f"zeitspur.db.vor-import-{m['backup']}").read_bytes() == b"alte datenbank"
+    assert (fresh / f"key.bin.vor-import-{m['backup']}").read_bytes() == b"alter schluessel"
+    assert _entries(fresh) == 5
+    assert not (fresh / archive.PENDING_DIR).exists()
+    assert archive.pending_import(fresh) is None
+    assert archive.apply_pending_import(fresh) is None                # zweites Mal: nichts zu tun
+
+
+def test_apply_pending_ohne_vorbereitung(fresh):
+    fresh.mkdir()
+    assert archive.apply_pending_import(fresh) is None
+
+
+def test_apply_pending_unvollstaendig_wird_verworfen(packed, fresh):
+    archive.stage_import(packed, PW, fresh)
+    (fresh / archive.PENDING_DIR / archive.DB_NAME).unlink()
+    with pytest.raises(archive.ArchiveError, match="unvollstaendig"):
+        archive.apply_pending_import(fresh)
+    assert not (fresh / archive.PENDING_DIR).exists()
+
+
+def test_stage_import_falsches_passwort_hinterlaesst_nichts(packed, fresh):
+    fresh.mkdir()
+    with pytest.raises(archive.ArchiveError):
+        archive.stage_import(packed, "falsch-falsch", fresh)
+    assert not (fresh / archive.PENDING_DIR).exists()
+
+
+def test_import_scheitert_mittendrin_alter_stand_kommt_zurueck(packed, fresh, monkeypatch):
+    archive.import_archive(packed, PW, fresh)
+    old_db, old_key = (fresh / "zeitspur.db").read_bytes(), (fresh / "key.bin").read_bytes()
+    real = archive.os.replace
+    calls = {"n": 0}
+
+    def flaky(src, dst):
+        if str(dst).endswith("zeitspur.db") and ".vor-import-" not in str(dst) and not calls["n"]:
+            calls["n"] += 1          # nur der erste Versuch scheitert; das Zurueckholen danach klappt
+            raise OSError("gesperrt")
+        return real(src, dst)
+
+    monkeypatch.setattr(archive.os, "replace", flaky)
+    with pytest.raises(archive.ArchiveError, match="Zeitspur noch"):
+        archive.import_archive(packed, PW, fresh, replace=True)
+    monkeypatch.undo()
+    assert (fresh / "zeitspur.db").read_bytes() == old_db
+    assert (fresh / "key.bin").read_bytes() == old_key
+
+
+def test_zu_wenig_platz_wird_vorher_gemeldet(storage, key, tmp_path, monkeypatch):
+    import shutil
+    from collections import namedtuple
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: usage(10, 10, 1000))
+    with pytest.raises(archive.ArchiveError, match="zu wenig Platz"):
+        archive.create_archive(db_path=storage.db_path, key=key, config_path=None, target=tmp_path / "x.zeitspur-archiv",
+                               password=PW, work_dir=tmp_path)
+    assert not list(tmp_path.glob("zeitspur-snapshot-*"))

@@ -1,4 +1,7 @@
-# Umzugsarchiv (Windows → Mac)
+# Umzugsarchiv (Windows ↔ Mac)
+
+In der Oberfläche: Einstellungen → **Umzug auf einen anderen Rechner** (siehe README), in der Ersteinrichtung
+**Daten von einem anderen Rechner übernehmen**. Dieses Dokument beschreibt Format und Skripte dahinter.
 
 Der ganze Zeitspur-Bestand (Datenbank, Schlüssel, Einstellungen) als **eine** passwortgeschützte Datei. Nötig, weil
 die Datenbank allein nichts nützt: ihr Schlüssel (`key.bin`) ist an das Benutzerkonto gebunden (Windows-DPAPI bzw.
@@ -44,6 +47,12 @@ Kommandozeile dazu. Zeitspur vorher **beenden**.
 ```bash
 .venv/bin/python tools/import_archiv.py ~/Downloads/Zeitspur-Umzug.zeitspur-archiv
 ```
+
+Aus der laufenden App heraus (`archive.stage_import`) wird das Archiv nur geprüft und nach `<Datenordner>/.import-pending`
+vorbereitet; `archive.apply_pending_import` spielt es beim nächsten Start ein, bevor die Datenbank geöffnet wird
+(`App.bootstrap`). Der Klartext-Schlüssel liegt dabei nie auf der Platte, nur schon neu verpackt. Der Neustart nach
+dem Vorbereiten geschieht unter Windows selbst (`--after-pid` wartet, bis der alte Prozess weg ist); am Mac beendet sich
+Zeitspur nur und wird von Hand gestartet.
 
 Was der Import tut:
 

@@ -697,6 +697,69 @@ class Bridge:
     def compact_database(self) -> dict[str, str]:
         return {"message": self._app.compact_database()}
 
+    # ---------------------------------------------------------------- Umzugsarchiv
+    def choose_archive_target(self) -> str | None:
+        """Speichern-Dialog fuer das Umzugsarchiv."""
+        from datetime import date as _date
+
+        from .. import archive
+
+        window = self._app.window
+        if window is None:
+            return None
+        import webview
+
+        downloads = Path.home() / "Downloads"
+        result = window.create_file_dialog(
+            webview.FileDialog.SAVE, directory=str(downloads if downloads.exists() else Path.home()),
+            save_filename=f"Zeitspur-Umzug-{_date.today().isoformat()}{archive.SUFFIX}",
+            file_types=(f"Zeitspur-Umzugsarchiv (*{archive.SUFFIX})", "Alle Dateien (*.*)"))
+        if not result:
+            return None
+        path = Path(result[0] if isinstance(result, (list, tuple)) else str(result))
+        return str(path if path.suffix else path.with_suffix(archive.SUFFIX))
+
+    def choose_archive_source(self) -> str | None:
+        """Oeffnen-Dialog fuer ein Umzugsarchiv."""
+        from .. import archive
+
+        window = self._app.window
+        if window is None:
+            return None
+        import webview
+
+        downloads = Path.home() / "Downloads"
+        result = window.create_file_dialog(
+            webview.FileDialog.OPEN, directory=str(downloads if downloads.exists() else Path.home()),
+            allow_multiple=False,
+            file_types=(f"Zeitspur-Umzugsarchiv (*{archive.SUFFIX})", "Alle Dateien (*.*)"))
+        if not result:
+            return None
+        return str(result[0] if isinstance(result, (list, tuple)) else result)
+
+    def _archive_call(self, fn, *args) -> dict[str, Any]:
+        from ..archive import ArchiveError
+
+        try:
+            return {"ok": True, **fn(*args)}
+        except ArchiveError as e:
+            return {"ok": False, "message": str(e)}
+
+    def start_archive_export(self, target: str, password: str) -> dict[str, Any]:
+        return self._archive_call(self._app.start_archive_export, str(target), str(password))
+
+    def start_archive_import(self, source: str, password: str) -> dict[str, Any]:
+        return self._archive_call(self._app.start_archive_import, str(source), str(password))
+
+    def start_archive_restore(self, source: str, password: str) -> dict[str, Any]:
+        return self._archive_call(self._app.start_archive_restore, str(source), str(password))
+
+    def archive_status(self) -> dict[str, Any]:
+        return self._app.archive_status()
+
+    def restart_for_import(self) -> bool:
+        return bool(self._app.restart_for_import())
+
     def quit_app(self) -> bool:
         self._app.request_quit()
         return True

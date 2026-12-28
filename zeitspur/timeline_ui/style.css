@@ -360,3 +360,14 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .leaflet-container { font: inherit; background: var(--panel-2); }
 .leaflet-container a { color: var(--accent); }
 .map-tip { white-space: pre; }   /* Zeilen wie gewollt, sonst kein Umbruch */
+
+/* Umzugsarchiv (Einstellungen / Ersteinrichtung) */
+.archive-panel .help { grid-column: 1 / -1; }
+.archive-panel label { padding-top: 0; font-weight: 600; }
+.archive-panel .archive-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.archive-panel .archive-step { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 8px 0; max-width: 520px; }
+.archive-panel .archive-pw { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; }
+.archive-panel .archive-bar { width: 100%; max-width: 460px; height: 8px; margin: 6px 0; }
+.archive-panel .archive-status { font-size: 13px; color: var(--muted); }
+.archive-panel .archive-status.ok { color: var(--ok); }
+.archive-panel .archive-status.bad { color: var(--danger); }

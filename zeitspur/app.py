@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -18,10 +19,11 @@ from dataclasses import fields
 from datetime import date
 from pathlib import Path
 
-from . import __version__, edition, langdock_relay, plugins, timeutil, winutil
+from . import __version__, archive, edition, langdock_relay, plugins, timeutil, winutil
+from .archive_jobs import ArchiveJobs
 from .capture import STATE_LABELS, CaptureLoop, CaptureState
 from .cleanup import CleanupReport, MaintenanceJob
-from .config import Config, key_path, logs_dir, save_config
+from .config import DEFAULT_DB_PATH, Config, config_path, key_path, load_config, logs_dir, save_config
 from .crypto import KeyProtectionError, WrongKeyError, load_or_create_key
 from .events_sync import EventSyncThread, PluginObserverThread
 from .ocr import TesseractEngine
@@ -80,6 +82,8 @@ class App:
         self._threads: list[threading.Thread] = []
         self._worker_lock = threading.Lock()  # schuetzt (Neu-)Start von Worker-Threads gegen parallele js_api-Aufrufe
         self._last_notice: dict[str, float] = {}
+        self.archive_jobs = ArchiveJobs()   # Umzugsarchiv: Export/Import im Hintergrund
+        self.relaunch = False               # nach dem Beenden neu starten (nach vorbereitetem Import)
         from .timeline_ui.bridge import Bridge  # spaeter Import (Bridge braucht App-Typ nur fuer Typing)
 
         self.bridge = Bridge(self)
@@ -289,6 +293,7 @@ class App:
                 if self.native_requested is not None:
                     self.start_native_ui(True)
                 return
+            self._apply_pending_import()
             if self.open_storage():
                 self.start_workers()
                 self.ready.set()
@@ -510,6 +515,127 @@ class App:
         log.info("Ersteinrichtung abgeschlossen")
         return True
 
+
+    # ------------------------------------------------------------------ Umzugsarchiv
+    def _apply_pending_import(self) -> None:
+        """Spielt einen in der letzten Sitzung vorbereiteten Import ein - vor dem Oeffnen der Datenbank."""
+        try:
+            m = archive.apply_pending_import(self.data_dir, db_path=self.cfg.resolved_db_path)
+        except archive.ArchiveError as e:
+            log.error("Vorbereiteter Import nicht eingespielt: %s", e)
+            self._notify_later(f"Das Umzugsarchiv wurde nicht eingespielt: {e}")
+            return
+        except Exception:
+            log.exception("Vorbereiteter Import fehlgeschlagen")
+            self._notify_later("Das Umzugsarchiv wurde nicht eingespielt (Einzelheiten im Protokoll). "
+                               "Die bisherigen Daten sind unverändert.")
+            return
+        if m:
+            log.info("Umzugsarchiv eingespielt: %d Eintraege aus Zeitspur %s (bisherige Daten: *.vor-import-%s)",
+                     m["entries"], m["app_version"], m["backup"])
+            self._notify_later(f"Umzugsarchiv eingespielt: {m['entries']:,} Einträge. Die bisherigen Daten liegen "
+                               "unverändert als *.vor-import-… im Datenordner.".replace(",", "."))
+
+    def archive_status(self) -> dict:
+        status = self.archive_jobs.status()
+        status["pending_import"] = archive.pending_import(self.data_dir)
+        return status
+
+    def start_archive_export(self, target: str, password: str) -> dict:
+        """Sichert den ganzen Bestand als passwortgeschuetztes Archiv. Die Aufnahme laeuft dabei weiter."""
+        if self.storage is None or self.key is None:
+            raise archive.ArchiveError("Die Datenbank ist nicht geöffnet.")
+        dest = Path(target)
+        if not dest.suffix:
+            dest = dest.with_suffix(archive.SUFFIX)
+        if dest.exists():
+            raise archive.ArchiveError(f"{dest.name} existiert schon - bitte einen anderen Namen wählen.")
+        storage, key = self.storage, self.key
+
+        def work(progress) -> dict:
+            if self.capture is not None:
+                self.capture.flush_extends()
+            from .storage import SCHEMA_VERSION
+
+            archive.create_archive(db_path=storage.db_path, key=key, config_path=config_path(), target=dest,
+                                   password=password, schema_version=SCHEMA_VERSION, progress=progress)
+            size = dest.stat().st_size
+            log.info("Umzugsarchiv geschrieben: %s (%.0f MB)", dest, size / 1e6)
+            return {"message": f"Archiv gespeichert: {dest} ({size / 1e9:.1f} GB). Das Passwort wird zum Einspielen "
+                               "gebraucht - ohne es ist die Datei nicht zu öffnen.", "path": str(dest)}
+
+        return self.archive_jobs.start("export", work)
+
+    def start_archive_import(self, source: str, password: str) -> dict:
+        """Prueft und bereitet ein Archiv vor. Eingespielt wird beim Neustart (restart_for_import), weil die
+        Datenbank dafuer geschlossen sein muss. Bis dahin aendert sich nichts an den vorhandenen Daten."""
+        src = Path(source)
+        if not src.is_file():
+            raise archive.ArchiveError("Die Archivdatei wurde nicht gefunden.")
+        data, db = self.data_dir, self.cfg.resolved_db_path
+
+        def work(progress) -> dict:
+            m = archive.stage_import(src, password, data, db_path=db, progress=progress)
+            log.info("Umzugsarchiv vorbereitet: %d Eintraege aus Zeitspur %s (%s)", m["entries"], m["app_version"],
+                     m["source_platform"])
+            return {"message": f"Archiv geprüft: {m['entries']:,} Einträge aus Zeitspur {m['app_version']} "
+                               f"({m['created'][:10]}). Zum Einspielen startet Zeitspur neu; die bisherigen Daten "
+                               "bleiben als Sicherung erhalten.".replace(",", "."),
+                    "entries": m["entries"], "restart_ready": True}
+
+        return self.archive_jobs.start("import", work)
+
+    def start_archive_restore(self, source: str, password: str) -> dict:
+        """Ersteinrichtung: Daten aus einem Archiv uebernehmen statt neu zu beginnen. Nur solange noch nichts
+        eingerichtet ist; danach laeuft die Aufnahme wie nach der normalen Einrichtung."""
+        if not self.first_run:
+            raise archive.ArchiveError("Zeitspur ist schon eingerichtet. Zum Einspielen: Einstellungen → Umzug.")
+        src = Path(source)
+        if not src.is_file():
+            raise archive.ArchiveError("Die Archivdatei wurde nicht gefunden.")
+
+        def work(progress) -> dict:
+            m = archive.import_archive(src, password, self.data_dir, replace=False, use_config=True, progress=progress)
+            try:
+                cfg = load_config()
+            except Exception:                 # Einstellungen des anderen Rechners unbrauchbar: Standardwerte
+                log.warning("config.yaml aus dem Archiv ungueltig, Standardwerte", exc_info=True)
+                cfg = Config()
+                bad = config_path()
+                if bad.exists():
+                    os.replace(bad, bad.with_name(archive.CONFIG_FROM_ARCHIVE))
+            cfg.db_path = DEFAULT_DB_PATH     # die Datenbank liegt jetzt im Datenordner, egal wo sie auf dem alten Rechner lag
+            save_config(cfg)
+            if not self.complete_first_run(cfg):
+                raise archive.ArchiveError("Die eingespielte Datenbank ließ sich nicht öffnen. Details im Protokoll.")
+            return {"message": f"{m['entries']:,} Einträge übernommen.".replace(",", "."), "entries": m["entries"],
+                    "first_run_done": True}
+
+        return self.archive_jobs.start("restore", work)
+
+    def restart_for_import(self) -> bool:
+        """Beendet Zeitspur und startet es neu (Windows, installierte Ausgabe); sonst nur beenden - dann von Hand starten."""
+        if archive.pending_import(self.data_dir) is None:
+            return False
+        self.relaunch = True
+        self.request_quit()
+        return True
+
+    def _relaunch_if_requested(self) -> None:
+        if not self.relaunch or sys.platform != "win32":
+            return
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable]
+        else:
+            cmd = [sys.executable, "-m", "zeitspur.service_main"]
+        cmd += ["--show", "--after-pid", str(os.getpid())]
+        try:
+            flags = 0x00000008 | 0x00000200 | 0x08000000   # DETACHED_PROCESS | NEW_PROCESS_GROUP | NO_WINDOW
+            subprocess.Popen(cmd, creationflags=flags, close_fds=True)
+            log.info("Neustart angestossen")
+        except OSError:
+            log.exception("Neustart nicht moeglich - bitte Zeitspur von Hand starten")
+
     # ------------------------------------------------------------------ IPC / Beenden
     def _ipc_loop(self) -> None:
         handles = [winutil.create_event(winutil.EVENT_SHOW), winutil.create_event(winutil.EVENT_QUIT)]
@@ -580,6 +706,7 @@ class App:
             except Exception:
                 log.debug("Storage close fehlgeschlagen", exc_info=True)
         log.info("Zeitspur beendet")
+        self._relaunch_if_requested()
 
     # ------------------------------------------------------------------ Aktionen
     def is_paused(self) -> bool:

@@ -206,6 +206,7 @@ _FAKE_API = """
 <script nonce="__NONCE__">
 (() => {
   const R = /*__DEMO__*/null;
+  const archive = {};
   const mode = new URLSearchParams(location.search).get("demo") || R.mode || "";
   if (mode === "setup") { Object.assign(R.state, R.firstRun); delete R.state.stats; }
   window.pywebview = { api: new Proxy({}, { get: (_, name) => async (...args) => {
@@ -218,6 +219,18 @@ _FAKE_API = """
       case "get_thumbnail": return R.thumbs[args[0]] || null;
       case "search": return [];
       case "test_plugin": return { message: "Demo: Verbindung erfolgreich." };
+      case "choose_archive_target": return "C:\\Users\\Demo\\Downloads\\Zeitspur-Umzug.zeitspur-archiv";
+      case "choose_archive_source": return "C:\\Users\\Demo\\Downloads\\Zeitspur-Umzug.zeitspur-archiv";
+      case "start_archive_export": case "start_archive_import": case "start_archive_restore":
+        archive.kind = name; archive.step = 0; return { ok: true };
+      case "archive_status": {
+        if (archive.step === undefined) return { state: "idle", pending_import: null };
+        archive.step += 1;
+        if (archive.step < 4) return { state: "running", stage: "Archiv schreiben", done: archive.step * 900e6, total: 3.6e9 };
+        const imp = archive.kind !== "start_archive_export";
+        return { state: "done", message: imp ? "Archiv geprüft: 34.462 Einträge aus Zeitspur 0.4.3. Zum Einspielen startet Zeitspur neu." : "Archiv gespeichert: Zeitspur-Umzug.zeitspur-archiv (3,3 GB).",
+                 result: { restart_ready: imp && archive.kind === "start_archive_import" }, pending_import: null };
+      }
       default: return { ok: true, message: "Demo", removed_events: 0 };
     }
   } }) };
@@ -242,6 +255,10 @@ _FAKE_API = """
       later(600, () => document.getElementById("detail").scrollIntoView({ block: "end" }));
     });
     if (mode === "orte") later(500, () => document.getElementById("mapBtn").click());
+    if (mode === "settings") later(400, () => {
+      document.getElementById("settingsBtn").click();
+      later(500, () => { const t = [...document.querySelectorAll(".section-title")].find((x) => x.textContent.startsWith("Umzug")); if (t) t.scrollIntoView(); });
+    });
     if (mode === "setup") later(600, () => {
       for (const p of document.querySelectorAll(".pick")) {
         if (R.pickPlugins.some((n) => p.textContent.includes(n))) p.querySelector("input").click();
@@ -251,7 +268,7 @@ _FAKE_API = """
 })();
 </script>
 """
-MODES = ("", "detail", "plugins", "setup", "update", "orte")
+MODES = ("", "detail", "plugins", "setup", "update", "orte", "settings")
 
 
 def changelog_sections() -> list[tuple[str, str]]:

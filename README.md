@@ -42,11 +42,12 @@ Ausnahmen sind die Online-[Plugins](#plugins), die Sie ausdrücklich hinzufügen
 9. [Datenschutz und Sicherheit](#datenschutz-und-sicherheit)
 10. [Performance und Speicherbedarf](#performance-und-speicherbedarf)
 11. [Updates](#updates)
-12. [Deinstallation](#deinstallation)
-13. [Fehlerbehebung](#fehlerbehebung)
-14. [Entwicklung und Build](#entwicklung-und-build)
-15. [macOS](#macos)
-16. [Lizenz](#lizenz)
+12. [Umzug auf einen anderen Rechner](#umzug-auf-einen-anderen-rechner)
+13. [Deinstallation](#deinstallation)
+14. [Fehlerbehebung](#fehlerbehebung)
+15. [Entwicklung und Build](#entwicklung-und-build)
+16. [macOS](#macos)
+17. [Lizenz](#lizenz)
 
 ## Screenshots
 
@@ -912,6 +913,39 @@ automatisch versucht. Das Protokoll des Setups liegt in `%LOCALAPPDATA%\Zeitspur
 
 Der selbst gebaute Programmstand (`build.ps1` ohne `-Release`) und der Quelltextbetrieb aktualisieren sich nie
 selbst – ein Release würde dort sonst eigene Änderungen ungefragt überschreiben.
+
+## Umzug auf einen anderen Rechner
+
+Die Datenbank allein lässt sich nicht kopieren: ihr Schlüssel (`key.bin`) ist an Ihr Benutzerkonto gebunden
+(Windows-DPAPI bzw. Mac-Schlüsselbund) und auf einem anderen Rechner unlesbar. Für den Umzug packt Zeitspur den
+**ganzen Bestand – Datenbank, Schlüssel und Einstellungen – in eine einzige, passwortgeschützte Datei**
+(`*.zeitspur-archiv`). Das geht auch zwischen Windows und Mac.
+
+**Archiv erstellen** (auf dem alten Rechner): Einstellungen → **Umzug auf einen anderen Rechner** → **Archiv
+erstellen …**. Zielort wählen, Passwort zweimal eingeben (mindestens 8 Zeichen). Die Aufnahme läuft währenddessen
+weiter; bei einer großen Datenbank dauert es einige Minuten, ein Balken zeigt den Fortschritt. Auf dem Ziellaufwerk
+wird vorübergehend etwa der doppelte Platz der Datenbank gebraucht – fehlt er, sagt Zeitspur das vorher.
+
+**Archiv einspielen** (auf dem neuen Rechner):
+
+* *Frisch installiert:* In der Ersteinrichtung unter **Daten von einem anderen Rechner übernehmen** das Archiv
+  wählen und das Passwort eingeben – danach läuft Zeitspur mit dem übernommenen Bestand.
+* *Schon in Gebrauch:* Einstellungen → Umzug → **Archiv einspielen …**. Zeitspur prüft das Archiv zuerst
+  (Passwort, Version, Lesbarkeit) und startet dann neu, um es einzuspielen. Die bisherige Datenbank und ihr Schlüssel
+  bleiben als `zeitspur.db.vor-import-<Zeitstempel>` im Datenordner erhalten – nichts wird gelöscht.
+
+**Nicht im Archiv:** die Zugangsdaten der Plugins (Dawarich, Teams, Langdock …). Sie sind an das Benutzerkonto
+gebunden und werden auf dem neuen Rechner neu eingegeben. Vorhandene Einstellungen bleiben beim Einspielen
+unverändert; die aus dem Archiv liegen dann als `config.aus-archiv.yaml` daneben.
+
+**Sicherheit:** Das Archiv enthält den Schlüssel zur gesamten Datenbank, verschlüsselt mit AES-256-GCM; der Schlüssel
+dazu entsteht per scrypt aus Ihrem Passwort. Das Passwort wird nirgends gespeichert – wer es vergisst, kommt nicht mehr
+an die Daten. Bewahren Sie das Archiv nur auf eigenen Datenträgern auf und löschen Sie es nach dem Umzug.
+
+Ohne Oberfläche (z. B. aus einem Skript): `tools/export_archiv.py` und `tools/import_archiv.py`. Format und Ablauf im
+Einzelnen: [docs/umzugsarchiv.md](docs/umzugsarchiv.md).
+
+> Am Mac gibt es den Knopf in der nativen Oberfläche noch nicht; dort bis dahin `tools/import_archiv.py` verwenden.
 
 ## Deinstallation
 

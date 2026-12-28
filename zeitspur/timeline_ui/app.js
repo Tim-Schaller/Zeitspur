@@ -1111,6 +1111,7 @@
     buildForm(cfg);
     if (firstRun) await buildFirstRunPlugins();
     else buildPluginsSummary();
+    buildArchivePanel(firstRun);
   }
   // ------------------------------------------------------------------ Plugins
   // Die Oberflaeche kennt kein Plugin beim Namen: Name, Kategorie, Beschreibung, Felder und Hinweise kommen aus
@@ -1406,6 +1407,160 @@
           (active ? `${active} Plugin${active === 1 ? "" : "s"} aktiv. ` : "Noch kein Plugin hinzugefügt. ") +
           "Termine, Gespräche, Mails, Mitteilungen, besuchte Websites, Commits, PC-Zeiten und Orte kommen aus Plugins."),
         el("div", { style: { gridColumn: "1 / -1" } }, open)));
+  }
+  // ------------------------------------------------------------------ Umzugsarchiv
+  // Den ganzen Bestand (Datenbank, Schluessel, Einstellungen) passwortgeschuetzt in EINE Datei packen und auf einem
+  // anderen Rechner wieder einspielen. Die Arbeit macht archive.py im Hintergrund; hier laufen nur Dialoge und die
+  // Fortschrittsanzeige. Passwoerter bleiben in den Eingabefeldern und gehen nur an die Bridge.
+  const ARCHIVE_MIN_PASSWORD = 8;
+  function archiveMb(n) { return Math.round(n / 1048576).toLocaleString("de-DE") + " MB"; }
+
+  function buildArchivePanel(firstRun) {
+    const holder = $("formFields");
+    const status = el("div", { class: "archive-status", role: "status" });
+    const bar = el("progress", { class: "archive-bar", max: "100", value: "0", hidden: true });
+    const step = el("div", { class: "archive-step" });
+    const actions = el("div", { class: "archive-actions" });
+    let busy = false;
+
+    function setStatus(text, cls) { status.textContent = text; status.className = "archive-status" + (cls ? " " + cls : ""); }
+    function showActions(on) { actions.hidden = !on; }
+    function clearStep() { step.replaceChildren(); }
+
+    function passwordStep({ confirm, intro, go, onGo }) {
+      const pw = el("input", { type: "password", autocomplete: "new-password", id: "archivePw", "aria-label": "Passwort" });
+      const pw2 = confirm ? el("input", { type: "password", autocomplete: "new-password", "aria-label": "Passwort wiederholen" }) : null;
+      const err = el("div", { class: "error", hidden: true });
+      const goBtn = el("button", { type: "button", class: "btn primary", text: go });
+      const cancel = el("button", { type: "button", class: "btn", text: "Abbrechen" });
+      cancel.addEventListener("click", () => { clearStep(); showActions(true); setStatus(""); });
+      goBtn.addEventListener("click", () => {
+        err.hidden = true;
+        if (confirm && pw.value.length < ARCHIVE_MIN_PASSWORD) { err.textContent = `Das Passwort braucht mindestens ${ARCHIVE_MIN_PASSWORD} Zeichen.`; err.hidden = false; return; }
+        if (confirm && pw.value !== pw2.value) { err.textContent = "Die beiden Passwörter sind nicht gleich."; err.hidden = false; return; }
+        if (!pw.value) { err.textContent = "Bitte das Passwort eingeben."; err.hidden = false; return; }
+        const value = pw.value;
+        pw.value = ""; if (pw2) pw2.value = "";
+        clearStep();
+        onGo(value);
+      });
+      step.replaceChildren(
+        el("div", { class: "help", text: intro }),
+        el("label", { class: "archive-pw" }, el("span", { text: "Passwort" }), pw),
+        pw2 ? el("label", { class: "archive-pw" }, el("span", { text: "Wiederholen" }), pw2) : null,
+        err, el("div", { class: "form-actions" }, goBtn, cancel));
+      pw.focus();
+    }
+
+    async function follow(onDone) {
+      busy = true; showActions(false);
+      try {
+        for (;;) {
+          const st = await state.api.archive_status();
+          if (st.state === "running") {
+            const pct = st.total ? Math.min(100, Math.floor(st.done * 100 / st.total)) : null;
+            bar.hidden = false;
+            if (pct === null) bar.removeAttribute("value"); else bar.value = pct;
+            setStatus(st.stage + (st.total ? `: ${archiveMb(st.done)} von ${archiveMb(st.total)}` : " …"));
+            await new Promise((r) => setTimeout(r, 700));
+            continue;
+          }
+          bar.hidden = true;
+          if (st.state === "done") {
+            setStatus(st.message, "ok");
+            await onDone(st);
+            if (!(st.result && st.result.restart_ready)) showActions(true);   // weiter ginge es nur noch per Neustart
+          }
+          else { setStatus(st.message || "Fehlgeschlagen.", "bad"); showActions(true); }
+          break;
+        }
+      } catch (e) {
+        bar.hidden = true; setStatus("Der Stand ließ sich nicht abfragen: " + errMessage(e), "bad"); showActions(true);
+      } finally { busy = false; }
+      if (!document.body.contains(status)) showBanner(status.textContent, status.className.includes("bad"));
+    }
+
+    async function begin(startCall, onDone) {
+      let res;
+      try { res = await startCall(); } catch (e) { res = { ok: false, message: errMessage(e) }; }
+      if (!res.ok) { setStatus(res.message, "bad"); showActions(true); return; }
+      await follow(onDone);
+    }
+
+    const exportBtn = el("button", { type: "button", class: "btn", text: "Archiv erstellen …" });
+    const importBtn = el("button", { type: "button", class: "btn", text: firstRun ? "Archiv auswählen …" : "Archiv einspielen …" });
+
+    exportBtn.addEventListener("click", async () => {
+      if (busy) return;
+      let target = null;
+      try { target = await state.api.choose_archive_target(); } catch (e) { setStatus(errMessage(e), "bad"); return; }
+      if (!target) return;
+      showActions(false);
+      passwordStep({
+        confirm: true, go: "Archiv erstellen",
+        intro: "Das Archiv enthält die ganze Datenbank samt Schlüssel und ist nur mit diesem Passwort zu öffnen. " +
+               "Das Passwort wird nirgends gespeichert – wer es vergisst, kommt nicht mehr an die Daten. " +
+               "Zeitspur nimmt währenddessen weiter auf.",
+        onGo: (password) => begin(() => state.api.start_archive_export(target, password), async () => {}),
+      });
+    });
+
+    importBtn.addEventListener("click", async () => {
+      if (busy) return;
+      let source = null;
+      try { source = await state.api.choose_archive_source(); } catch (e) { setStatus(errMessage(e), "bad"); return; }
+      if (!source) return;
+      showActions(false);
+      passwordStep({
+        confirm: false, go: firstRun ? "Daten übernehmen" : "Archiv prüfen",
+        intro: firstRun
+          ? "Passwort des Archivs eingeben. Die Daten werden übernommen, danach läuft Zeitspur wie gewohnt weiter."
+          : "Passwort des Archivs eingeben. Zeitspur prüft das Archiv zuerst; erst dann wird neu gestartet und eingespielt. " +
+            "Die bisherigen Daten bleiben als Sicherung im Datenordner erhalten.",
+        onGo: (password) => begin(
+          () => (firstRun ? state.api.start_archive_restore(source, password) : state.api.start_archive_import(source, password)),
+          async (st) => {
+            const r = st.result || {};
+            if (r.first_run_done) {
+              const info = await state.api.get_state();
+              applyState(info);
+              await leaveSetup();
+              state.date = info.today;
+              await loadDay();
+              startPolling();
+            } else if (r.restart_ready) {
+              const go = el("button", { type: "button", class: "btn primary", text: "Jetzt neu starten und einspielen" });
+              go.addEventListener("click", async () => {
+                go.disabled = true;
+                setStatus("Zeitspur wird neu gestartet …");
+                try { await state.api.restart_for_import(); } catch (e) { /* Fenster geht gleich zu */ }
+              });
+              step.replaceChildren(go);
+            }
+          }),
+      });
+    });
+
+    actions.append(exportBtn, importBtn);
+    if (firstRun) exportBtn.hidden = true;   // vor der Einrichtung gibt es noch nichts zu sichern
+    const intro = firstRun
+      ? "Neuer Rechner? Dann lässt sich der ganze Bestand von dort übernehmen, statt neu zu beginnen. Das Archiv wird auf dem alten Rechner unter Einstellungen → Umzug erstellt."
+      : "Den ganzen Bestand (Datenbank, Schlüssel, Einstellungen) passwortgeschützt in eine Datei packen und auf einem anderen Rechner einspielen – auch Windows → Mac. Zugangsdaten der Plugins gehören nicht dazu und werden dort neu eingegeben.";
+    holder.append(el("div", { class: "section-title", text: firstRun ? "Daten von einem anderen Rechner übernehmen" : "Umzug auf einen anderen Rechner" }),
+      el("div", { class: "field archive-panel" },
+        el("div", { class: "help", style: { gridColumn: "1 / -1" }, text: intro }),
+        el("div", { style: { gridColumn: "1 / -1" } }, actions, step, bar, status)));
+
+    // Eine schon laufende Aufgabe (Fenster zwischendurch geschlossen) weiterverfolgen
+    state.api.archive_status().then((st) => {
+      if (st.state === "running") follow(async () => {});
+      else if (st.pending_import && !firstRun) {
+        setStatus("Ein geprüftes Archiv wartet darauf, beim nächsten Start eingespielt zu werden.");
+        const go = el("button", { type: "button", class: "btn primary", text: "Jetzt neu starten und einspielen" });
+        go.addEventListener("click", () => state.api.restart_for_import());
+        step.replaceChildren(go);
+      }
+    }).catch(() => {});
   }
   // Ersteinrichtung: Plugins waehlen - nichts ist vorausgewaehlt
   async function buildFirstRunPlugins() {

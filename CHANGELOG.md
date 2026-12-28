@@ -3,6 +3,16 @@
 Jeder Abschnitt `## <Version>` wird beim Veröffentlichen zu den Release-Notizen auf GitHub und zur Liste
 „Neu in Zeitspur …“ im Update-Hinweis der App (tools/publish_release.ps1; dort höchstens sechs Punkte).
 
+## 0.4.4
+
+- Umzug auf einen anderen Rechner: Einstellungen → „Umzug auf einen anderen Rechner“ packt den ganzen Bestand
+  (Datenbank, Schlüssel, Einstellungen) passwortgeschützt in eine einzige Datei. Auf dem neuen Rechner lässt sie sich
+  in der Ersteinrichtung („Daten von einem anderen Rechner übernehmen“) oder später in den Einstellungen einspielen –
+  auch von Windows auf den Mac. Die bisherigen Daten bleiben dabei als Sicherung erhalten; Zugangsdaten der Plugins
+  gehören nicht ins Archiv und werden neu eingegeben.
+- Zeitspur gibt es jetzt auch für den Mac (Bauanleitung im README, Abschnitt macOS).
+- Langdock: Anleitung zum Aufsetzen eines eigenen Relays.
+
 ## 0.4.3
 
 - Private Fenster schwärzen statt Aufnahme anhalten: Fenster auf der Ausschlussliste (InPrivate/Inkognito,

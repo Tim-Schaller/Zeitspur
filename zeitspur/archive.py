@@ -239,7 +239,10 @@ def create_archive(*, db_path: Path, key: bytes, config_path: Path | None, targe
     if len(key) != 32:
         raise ArchiveError("Der Datenbankschluessel muss 32 Byte lang sein.")
     target = Path(target)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ArchiveError(f"Der Zielordner {target.parent} ist nicht erreichbar oder nicht beschreibbar ({e.strerror or e}).") from e
     work = Path(work_dir) if work_dir else target.parent
     say = progress or (lambda *_: None)
 

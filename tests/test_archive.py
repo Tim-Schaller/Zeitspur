@@ -260,3 +260,11 @@ def test_zu_wenig_platz_wird_vorher_gemeldet(storage, key, tmp_path, monkeypatch
         archive.create_archive(db_path=storage.db_path, key=key, config_path=None, target=tmp_path / "x.zeitspur-archiv",
                                password=PW, work_dir=tmp_path)
     assert not list(tmp_path.glob("zeitspur-snapshot-*"))
+
+
+def test_nicht_erreichbares_ziel_ist_eine_meldung_kein_traceback(storage, key, tmp_path):
+    blocker = tmp_path / "datei"
+    blocker.write_text("x")                       # unter einer Datei laesst sich kein Ordner anlegen
+    with pytest.raises(archive.ArchiveError, match="nicht erreichbar"):
+        archive.create_archive(db_path=storage.db_path, key=key, config_path=None,
+                               target=blocker / "unter" / "a.zeitspur-archiv", password=PW)

@@ -1,0 +1,97 @@
+import struct
+
+import pytest
+
+from tests.helpers import make_entry
+from zeitspur import archive
+from zeitspur.crypto import open_database
+from zeitspur.storage import SCHEMA_VERSION, ReadOnlyStorage
+
+PW = "ein-gutes-passwort"
+
+
+@pytest.fixture
+def packed(storage, key, tmp_path):
+    for i in range(5):
+        make_entry(storage, 1_000_000 + i * 10_000, window_title=f"Fenster {i}", ocr_text=f"Text {i}")
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("interval_s: 5\n", encoding="utf-8")
+    target = tmp_path / "out" / f"umzug{archive.SUFFIX}"
+    archive.create_archive(db_path=storage.db_path, key=key, config_path=cfg, target=target, password=PW,
+                           schema_version=SCHEMA_VERSION, work_dir=tmp_path)
+    return target
+
+
+def test_roundtrip_datenbank_mit_schluessel_lesbar(packed, key, tmp_path):
+    dest = tmp_path / "neu"
+    manifest = archive.read_manifest_and_extract(packed, PW, dest)
+    assert manifest["schema_version"] == str(SCHEMA_VERSION)
+    assert manifest["not_included"]
+    assert bytes.fromhex((dest / archive.KEY_NAME).read_text()) == key
+    assert (dest / archive.CONFIG_NAME).read_text(encoding="utf-8") == "interval_s: 5\n"
+    r = ReadOnlyStorage(dest / archive.DB_NAME, bytes.fromhex((dest / archive.KEY_NAME).read_text()))
+    try:
+        assert r.stats()["entries"] == 5
+    finally:
+        r.close()
+
+
+def test_archiv_enthaelt_keinen_klartext(packed, key):
+    raw = packed.read_bytes()
+    assert raw.startswith(archive.MAGIC)
+    assert key.hex().encode() not in raw and b"SQLite format 3" not in raw and b"Fenster" not in raw
+
+
+def test_falsches_passwort(packed, tmp_path):
+    with pytest.raises(archive.ArchiveError, match="Passwort"):
+        archive.read_manifest_and_extract(packed, PW + "x", tmp_path / "neu")
+
+
+def test_abgeschnittenes_archiv_wird_erkannt(packed, tmp_path):
+    data = packed.read_bytes()
+    cut = tmp_path / "kurz.zeitspur-archiv"
+    cut.write_bytes(data[:-40])
+    with pytest.raises(archive.ArchiveError):
+        archive.read_manifest_and_extract(cut, PW, tmp_path / "neu")
+
+
+def test_manipuliertes_archiv_wird_erkannt(packed, tmp_path):
+    data = bytearray(packed.read_bytes())
+    data[-100] ^= 0x01
+    bad = tmp_path / "bad.zeitspur-archiv"
+    bad.write_bytes(bytes(data))
+    with pytest.raises(archive.ArchiveError):
+        archive.read_manifest_and_extract(bad, PW, tmp_path / "neu")
+
+
+def test_fremde_datei(tmp_path):
+    f = tmp_path / "x.zeitspur-archiv"
+    f.write_bytes(b"kein archiv")
+    with pytest.raises(archive.ArchiveError, match="kein Zeitspur"):
+        archive.read_manifest_and_extract(f, PW, tmp_path / "neu")
+
+
+def test_zu_kurzes_passwort(storage, key, tmp_path):
+    with pytest.raises(archive.ArchiveError, match="mindestens"):
+        archive.create_archive(db_path=storage.db_path, key=key, config_path=None, target=tmp_path / "a", password="kurz")
+
+
+def test_grosse_datenbank_ueber_mehrere_chunks(storage, key, tmp_path, monkeypatch):
+    monkeypatch.setattr(archive, "CHUNK_SIZE", 4096)
+    monkeypatch.setattr(archive, "MAX_CHUNK", 4096 + 1024)
+    for i in range(30):
+        make_entry(storage, 2_000_000 + i * 10_000, ocr_text="x" * 500)
+    target = tmp_path / "g.zeitspur-archiv"
+    archive.create_archive(db_path=storage.db_path, key=key, config_path=None, target=target, password=PW, work_dir=tmp_path)
+    dest = tmp_path / "neu"
+    manifest = archive.read_manifest_and_extract(target, PW, dest)
+    assert manifest["config_file"] is None and not (dest / archive.CONFIG_NAME).exists()
+    assert (dest / archive.DB_NAME).stat().st_size == manifest["db_bytes"] > 4096 * 3
+    con = open_database(dest / archive.DB_NAME, bytes.fromhex((dest / archive.KEY_NAME).read_text()), read_only=True)
+    assert con.execute("SELECT count(*) FROM entries").fetchone()[0] == 30
+    con.close()
+
+
+def test_zwischenkopie_und_tmp_werden_aufgeraeumt(packed, tmp_path):
+    assert not list(tmp_path.glob("zeitspur-snapshot-*"))
+    assert not list(packed.parent.glob("*.tmp"))

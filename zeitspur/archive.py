@@ -337,3 +337,97 @@ def read_manifest_and_extract(archive: Path, password: str, dest: Path, progress
     if not manifest or not (dest / KEY_NAME).exists() or not (dest / DB_NAME).exists():
         raise ArchiveError("Das Archiv ist unvollstaendig (Datenbank oder Schluessel fehlt).")
     return manifest
+
+
+# --------------------------------------------------------------------------- Import
+
+DB_SIDE_FILES = ("-wal", "-shm", "-journal")
+KEY_FILE_NAME = "key.bin"
+CONFIG_FROM_ARCHIVE = "config.aus-archiv.yaml"
+
+
+def _remove_tree(path: Path) -> None:
+    """Loescht den Zwischenordner (enthaelt den Schluessel im Klartext), auch wenn einzelne Dateien klemmen."""
+    import shutil
+
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def import_archive(archive: Path, password: str, data_dir: Path | None = None, *, replace: bool = False,
+                   use_config: bool = True, progress: Progress | None = None) -> dict:
+    """Spielt ein Umzugsarchiv in den Zeitspur-Datenordner ein (Windows und Mac gleichermassen).
+
+    - Zeitspur muss beendet sein. Ist im Datenordner schon eine Datenbank, bricht der Import ab, ausser mit
+      `replace=True`: dann wandert die vorhandene Datenbank samt key.bin unter dem Namen `*.vor-import-<Zeitstempel>`
+      beiseite - nichts wird geloescht.
+    - Der Rohschluessel wird mit dem Schutz DIESES Rechners (DPAPI bzw. Schluesselbund, crypto.protect_key) neu verpackt.
+    - Die Einstellungen aus dem Archiv werden uebernommen, wenn es noch keine config.yaml gibt (und `use_config`);
+      sonst bleibt die vorhandene unberuehrt und die aus dem Archiv liegt als `config.aus-archiv.yaml` daneben.
+    - Vor jeder Aenderung im Datenordner wird geprueft: Passwort/Archiv in Ordnung, Schema nicht neuer als diese
+      Programmversion, Datenbank mit dem Schluessel lesbar. Bei einem Fehler bleibt der Datenordner unveraendert.
+    Gibt das Manifest zurueck, ergaenzt um "entries" (Anzahl Eintraege) und "backup" (Zeitstempel oder None).
+    """
+    from . import config as _config
+    from .crypto import KEY_BYTES, WrongKeyError, open_database, protect_key
+    from .storage import SCHEMA_VERSION
+
+    data = Path(data_dir) if data_dir else _config.data_dir()
+    data.mkdir(parents=True, exist_ok=True)
+    db_target, key_target = data / DB_NAME, data / KEY_FILE_NAME
+    if (db_target.exists() or key_target.exists()) and not replace:
+        raise ArchiveError("Im Datenordner liegt schon eine Zeitspur-Datenbank. Zum Ersetzen ausdruecklich "
+                           "bestaetigen - die vorhandene wird dann nur beiseitegelegt, nicht geloescht.")
+
+    work = Path(tempfile.mkdtemp(prefix=".import-", dir=data))   # gleiches Laufwerk: das Verschieben ist nur ein Umbenennen
+    try:
+        manifest = read_manifest_and_extract(archive, password, work, progress)
+        try:
+            schema = int(manifest.get("schema_version", 0))
+        except (TypeError, ValueError):
+            raise ArchiveError("Das Archiv hat keine gueltige Schema-Version.") from None
+        if schema > SCHEMA_VERSION:
+            raise ArchiveError(f"Das Archiv stammt aus einer neueren Zeitspur-Version (Schema {schema}, diese kennt "
+                               f"{SCHEMA_VERSION}). Bitte zuerst Zeitspur aktualisieren.")
+        try:
+            key = bytes.fromhex((work / KEY_NAME).read_text(encoding="ascii").strip())
+        except ValueError:
+            raise ArchiveError("Der Schluessel im Archiv ist unlesbar.") from None
+        if len(key) != KEY_BYTES:
+            raise ArchiveError("Der Schluessel im Archiv hat die falsche Laenge.")
+        try:
+            con = open_database(work / DB_NAME, key, read_only=True, create=False)
+        except WrongKeyError as e:
+            raise ArchiveError(f"Die Datenbank im Archiv ist mit dem Schluessel nicht lesbar: {e}") from e
+        try:
+            entries = con.execute("SELECT count(*) FROM entries").fetchone()[0]
+        finally:
+            con.close()
+        blob = protect_key(key)   # schon vor dem Umlegen: scheitert der Schutz (z. B. gesperrter Schluesselbund), bleibt alles wie es war
+
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = None
+        if db_target.exists() or key_target.exists():
+            backup = stamp
+            try:
+                for name in [DB_NAME, *(DB_NAME + s for s in DB_SIDE_FILES), KEY_FILE_NAME]:
+                    src = data / name
+                    if src.exists():
+                        os.replace(src, data / f"{name}.vor-import-{stamp}")
+            except OSError as e:
+                raise ArchiveError(f"Die vorhandene Datenbank laesst sich nicht beiseitelegen - laeuft Zeitspur noch? ({e})") from e
+
+        tmp_key = data / (KEY_FILE_NAME + ".tmp")
+        tmp_key.write_bytes(blob)
+        os.replace(tmp_key, key_target)
+        os.replace(work / DB_NAME, db_target)
+        if sys.platform != "win32":
+            os.chmod(db_target, 0o600)
+
+        cfg_src = work / CONFIG_NAME
+        if use_config and cfg_src.exists():
+            cfg_target = data / CONFIG_NAME
+            os.replace(cfg_src, cfg_target if not cfg_target.exists() else data / CONFIG_FROM_ARCHIVE)
+        manifest = dict(manifest, entries=entries, backup=backup)
+        return manifest
+    finally:
+        _remove_tree(work)

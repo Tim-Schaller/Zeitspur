@@ -95,3 +95,76 @@ def test_grosse_datenbank_ueber_mehrere_chunks(storage, key, tmp_path, monkeypat
 def test_zwischenkopie_und_tmp_werden_aufgeraeumt(packed, tmp_path):
     assert not list(tmp_path.glob("zeitspur-snapshot-*"))
     assert not list(packed.parent.glob("*.tmp"))
+
+
+# --------------------------------------------------------------------------- Import
+
+from zeitspur import crypto  # noqa: E402
+
+
+@pytest.fixture
+def fresh(tmp_path):
+    return tmp_path / "neuer-rechner"
+
+
+def _entries(data):
+    key = crypto.unprotect_key((data / "key.bin").read_bytes())
+    r = ReadOnlyStorage(data / "zeitspur.db", key)
+    try:
+        return r.stats()["entries"]
+    finally:
+        r.close()
+
+
+def test_import_in_frischen_ordner(packed, fresh):
+    m = archive.import_archive(packed, PW, fresh)
+    assert m["entries"] == 5 and m["backup"] is None
+    assert _entries(fresh) == 5
+    assert (fresh / "config.yaml").read_text(encoding="utf-8") == "interval_s: 5\n"
+    assert not [p for p in fresh.iterdir() if p.name.startswith(".import-")]   # Klartext-Schluessel weg
+
+
+def test_import_verweigert_vorhandene_datenbank(packed, fresh):
+    archive.import_archive(packed, PW, fresh)
+    before = (fresh / "zeitspur.db").read_bytes()
+    with pytest.raises(archive.ArchiveError, match="schon eine"):
+        archive.import_archive(packed, PW, fresh)
+    assert (fresh / "zeitspur.db").read_bytes() == before
+
+
+def test_import_replace_legt_vorhandene_beiseite(packed, fresh):
+    archive.import_archive(packed, PW, fresh)
+    old_key = (fresh / "key.bin").read_bytes()
+    m = archive.import_archive(packed, PW, fresh, replace=True)
+    assert m["backup"]
+    assert (fresh / f"zeitspur.db.vor-import-{m['backup']}").exists()
+    assert (fresh / f"key.bin.vor-import-{m['backup']}").read_bytes() == old_key
+    assert _entries(fresh) == 5
+
+
+def test_import_falsches_passwort_laesst_ordner_unveraendert(packed, fresh):
+    with pytest.raises(archive.ArchiveError, match="Passwort"):
+        archive.import_archive(packed, PW + "x", fresh)
+    assert not list(fresh.iterdir())
+
+
+def test_import_vorhandene_config_bleibt(packed, fresh):
+    fresh.mkdir()
+    (fresh / "config.yaml").write_text("interval_s: 9\n", encoding="utf-8")
+    archive.import_archive(packed, PW, fresh)
+    assert (fresh / "config.yaml").read_text(encoding="utf-8") == "interval_s: 9\n"
+    assert (fresh / archive.CONFIG_FROM_ARCHIVE).read_text(encoding="utf-8") == "interval_s: 5\n"
+
+
+def test_import_ohne_einstellungen(packed, fresh):
+    archive.import_archive(packed, PW, fresh, use_config=False)
+    assert not (fresh / "config.yaml").exists() and not (fresh / archive.CONFIG_FROM_ARCHIVE).exists()
+
+
+def test_import_neueres_schema_wird_abgelehnt(storage, key, tmp_path, fresh):
+    target = tmp_path / "neu.zeitspur-archiv"
+    archive.create_archive(db_path=storage.db_path, key=key, config_path=None, target=target, password=PW,
+                           schema_version=SCHEMA_VERSION + 1, work_dir=tmp_path)
+    with pytest.raises(archive.ArchiveError, match="neueren"):
+        archive.import_archive(target, PW, fresh)
+    assert not (fresh / "zeitspur.db").exists()
